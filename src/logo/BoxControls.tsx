@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Point, Slot } from './layout';
 import { TYPE_SIZE_MAX, TYPE_SIZE_MIN, type TextStyle } from './LogoArt';
 import { ScrubInput } from '../panel/ScrubInput';
-import { FitIcon, TrashIcon } from '../panel/icons';
+import { ClearIcon, FitIcon, HyphenIcon, ResetIcon, TrashIcon, UploadIcon } from '../panel/icons';
 
 const STYLES: [TextStyle, string][] = [
   ['statement', 'Display'],
@@ -31,11 +31,13 @@ export function BoxPanel({
   onTextStyle,
   textSize,
   onTextSize,
+  hyphens,
+  onHyphens,
 }: {
-  /** the block it sits by */
-  slot: Slot;
+  /** the block it sits by: 'tip', 'foot', or a free block's id */
+  slot: string;
   /** every selected block: with more than one, lines run from each to the panel */
-  slots: Slot[];
+  slots: string[];
   /** whether any of them has a width set, to fit back to its text */
   canFit: boolean;
   /** the blocks' sizes differ: the size shows as mixed */
@@ -49,6 +51,9 @@ export function BoxPanel({
   onTextStyle: (style: TextStyle) => void;
   textSize: number;
   onTextSize: (size: number) => void;
+  /** whether long words break with a hyphen (all of them, with several selected) */
+  hyphens: boolean;
+  onHyphens: (on: boolean) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const linesRef = useRef<SVGSVGElement>(null);
@@ -77,7 +82,8 @@ export function BoxPanel({
         y = keepY(my - panel.offsetHeight / 2);
       } else {
         x = keepX(r.left);
-        y = slot === 'tip' ? r.bottom + PANEL_GAP : r.top - PANEL_GAP - panel.offsetHeight;
+        // over the block at the line's foot (it sits on the bottom), under any other
+        y = slot === 'foot' ? r.top - PANEL_GAP - panel.offsetHeight : r.bottom + PANEL_GAP;
       }
       panel.style.transform = `translate(${x}px, ${y}px)`;
 
@@ -130,6 +136,16 @@ export function BoxPanel({
         max={TYPE_SIZE_MAX}
         unit="px"
       />
+      <button
+        type="button"
+        className="box-panel-icon"
+        aria-pressed={hyphens}
+        onClick={() => onHyphens(!hyphens)}
+        aria-label="Hyphenate"
+        title={hyphens ? 'Hyphenation on: long words break with a hyphen' : 'Hyphenation off'}
+      >
+        <HyphenIcon />
+      </button>
       <span className="box-panel-label">
         {many ? `${slots.length} selected` : cols === null ? 'Fits text' : `${cols} ${cols === 1 ? 'column' : 'columns'}`}
       </span>
@@ -220,7 +236,21 @@ export function AddBlock({ slot, at, onAddText, onAddLogo }: { slot: Slot; at: P
 }
 
 /** a selected picture's panel: how it sits, and the bin. Under the picture, or over it near the bottom */
-export function ImagePanel({ id, label, onRemove }: { id: string; label: string; onRemove: () => void }) {
+export function ImagePanel({
+  id,
+  label,
+  hasPicture,
+  onChoose,
+  onClear,
+  onRemove,
+}: {
+  id: string;
+  label: string;
+  hasPicture: boolean;
+  onChoose: () => void;
+  onClear: () => void;
+  onRemove: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const place = () => {
@@ -241,9 +271,54 @@ export function ImagePanel({ id, label, onRemove }: { id: string; label: string;
   return createPortal(
     <div ref={ref} className="box-panel image-panel" role="toolbar" aria-label="Picture">
       <span className="box-panel-label">{label}</span>
+      <button
+        type="button"
+        className="box-panel-icon"
+        onClick={onChoose}
+        aria-label={hasPicture ? 'Replace the picture' : 'Add a picture'}
+        title={hasPicture ? 'Replace the picture (or paste one, ⌘V)' : 'Add a picture (or paste one, ⌘V)'}
+      >
+        <UploadIcon />
+      </button>
+      {hasPicture && (
+        <button type="button" className="box-panel-icon" onClick={onClear} aria-label="Take the picture out" title="Take the picture out">
+          <ClearIcon />
+        </button>
+      )}
       <button type="button" className="box-panel-icon" onClick={onRemove} aria-label="Remove" title="Remove (Delete)">
         <TrashIcon />
       </button>
+    </div>,
+    document.body,
+  );
+}
+
+/** the line's frame, picked: what it spans, and a way back to the whole page */
+export function FramePanel({ label, canReset, onReset }: { label: string; canReset: boolean; onReset: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const panel = ref.current;
+      const frame = document.querySelector('.line-frame-outline');
+      if (!panel || !frame) return;
+      const r = frame.getBoundingClientRect();
+      // inside the frame's top-left corner, where it's out of the line's way
+      const x = Math.min(Math.max(r.left + PANEL_GAP, PANEL_GAP), window.innerWidth - panel.offsetWidth - PANEL_GAP);
+      const y = Math.min(Math.max(r.top + PANEL_GAP, PANEL_GAP), window.innerHeight - panel.offsetHeight - PANEL_GAP);
+      panel.style.transform = `translate(${x}px, ${y}px)`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  });
+  return createPortal(
+    <div ref={ref} className="box-panel frame-panel" role="toolbar" aria-label="Line layout">
+      <span className="box-panel-label">{label}</span>
+      {canReset && (
+        <button type="button" className="box-panel-icon" onClick={onReset} aria-label="Back to the whole page" title="Back to the whole page">
+          <ResetIcon />
+        </button>
+      )}
     </div>,
     document.body,
   );

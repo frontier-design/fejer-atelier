@@ -74,3 +74,40 @@ export const ImageIcon = () => (
     <circle cx="9.25" cy="5" r="1" />
   </Icon>
 );
+
+/** an arrow up out of a tray: upload */
+export const UploadIcon = () => (
+  <Icon>
+    <path d="M7 9V2.25M4.5 4.75 7 2.25l2.5 2.5" />
+    <path d="M2.25 8.75v2a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1v-2" />
+  </Icon>
+);
+
+/** a T: text */
+export const TextIcon = () => (
+  <Icon>
+    <path d="M2.75 3h8.5M7 3v8.25M5.25 11.25h3.5" />
+  </Icon>
+);
+
+/** a frame struck through: take the picture out */
+export const ClearIcon = () => (
+  <Icon>
+    <rect x="1.75" y="2.25" width="10.5" height="9.5" rx="1" />
+    <path d="M4 4.5l6 5M10 4.5l-6 5" />
+  </Icon>
+);
+
+/** four corners pushed out to the edges: back to the whole page */
+export const ResetIcon = () => (
+  <Icon>
+    <path d="M1.75 4.75v-3h3M9.25 1.75h3v3M12.25 9.25v3h-3M4.75 12.25h-3v-3" />
+  </Icon>
+);
+
+/** lines of text, the top one ending in a hyphen: hyphenation */
+export const HyphenIcon = () => (
+  <Icon>
+    <path d="M2 4h6.5M10.25 4h1.75M2 7h10M2 10h6" />
+  </Icon>
+);

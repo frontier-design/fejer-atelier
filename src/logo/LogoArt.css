@@ -320,66 +320,136 @@ body.resizing .text-box-handle::after {
   top: 0;
   left: 0;
   box-sizing: border-box;
+  /* the stone placeholder; each picture's own shade is set on it (see ImageBlocks) */
   background: #d9d2c5;
   pointer-events: auto;
   cursor: move;
   touch-action: none;
 }
 
-.image-block:hover,
-.image-block.is-selected {
-  outline: calc(1px * var(--inv-scale, 1)) solid rgba(33, 33, 33, 0.45);
+.image-block:hover {
+  box-shadow: inset 0 0 0 calc(1px * var(--inv-scale, 1)) rgba(33, 33, 33, 0.3);
 }
 
-/* its edge handles, as the page's own, on the middle of each side */
+/* the selected picture's frame, over the type and the line: an inset outline (so it shows even where
+   the picture meets the page's edge) and the handles; only the handles take the pointer */
+.image-frame {
+  --hit: calc(12px * var(--inv-scale, 1));
+  --corner: calc(14px * var(--inv-scale, 1));
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  box-sizing: border-box;
+  box-shadow: inset 0 0 0 calc(1px * var(--inv-scale, 1)) rgba(33, 33, 33, 0.6);
+  pointer-events: none;
+}
+
 .image-handle {
   position: absolute;
+  pointer-events: auto;
   touch-action: none;
 }
 
+/* the sides: a strip along each, centred on the edge */
 .image-handle[data-edge='n'],
 .image-handle[data-edge='s'] {
-  left: 0;
-  right: 0;
-  height: calc(12px * var(--inv-scale, 1));
+  left: var(--corner);
+  right: var(--corner);
+  height: var(--hit);
   cursor: ns-resize;
 }
 
 .image-handle[data-edge='n'] {
-  top: calc(-6px * var(--inv-scale, 1));
+  top: calc(var(--hit) / -2);
 }
 
 .image-handle[data-edge='s'] {
-  bottom: calc(-6px * var(--inv-scale, 1));
+  bottom: calc(var(--hit) / -2);
 }
 
 .image-handle[data-edge='w'],
 .image-handle[data-edge='e'] {
-  top: 0;
-  bottom: 0;
-  width: calc(12px * var(--inv-scale, 1));
+  top: var(--corner);
+  bottom: var(--corner);
+  width: var(--hit);
   cursor: ew-resize;
 }
 
 .image-handle[data-edge='w'] {
-  left: calc(-6px * var(--inv-scale, 1));
+  left: calc(var(--hit) / -2);
 }
 
 .image-handle[data-edge='e'] {
-  right: calc(-6px * var(--inv-scale, 1));
+  right: calc(var(--hit) / -2);
 }
 
+/* the corners: a square on each, centred on the corner */
+.image-handle.image-corner {
+  width: var(--corner);
+  height: var(--corner);
+}
+
+.image-handle[data-edge='nw'],
+.image-handle[data-edge='se'] {
+  cursor: nwse-resize;
+}
+
+.image-handle[data-edge='ne'],
+.image-handle[data-edge='sw'] {
+  cursor: nesw-resize;
+}
+
+.image-handle[data-edge='nw'],
+.image-handle[data-edge='sw'] {
+  left: calc(var(--corner) / -2);
+}
+
+.image-handle[data-edge='ne'],
+.image-handle[data-edge='se'] {
+  right: calc(var(--corner) / -2);
+}
+
+.image-handle[data-edge='nw'],
+.image-handle[data-edge='ne'] {
+  top: calc(var(--corner) / -2);
+}
+
+.image-handle[data-edge='sw'],
+.image-handle[data-edge='se'] {
+  bottom: calc(var(--corner) / -2);
+}
+
+/* a side on the page's edge: its handles move just inside it, where they can be seen and grabbed */
+.image-frame[data-edge-l] :is([data-edge='w'], [data-edge='nw'], [data-edge='sw']) {
+  left: 0;
+}
+
+.image-frame[data-edge-r] :is([data-edge='e'], [data-edge='ne'], [data-edge='se']) {
+  right: 0;
+}
+
+.image-frame[data-edge-t] :is([data-edge='n'], [data-edge='nw'], [data-edge='ne']) {
+  top: 0;
+}
+
+.image-frame[data-edge-b] :is([data-edge='s'], [data-edge='sw'], [data-edge='se']) {
+  bottom: 0;
+}
+
+/* what's drawn: the page's own handle, at screen size, in the middle of each hit area */
 .image-handle::after {
   content: '';
   position: absolute;
   top: 50%;
   left: 50%;
+  box-sizing: border-box;
   width: 6px;
   height: 24px;
   border: 1px solid #8a8a8a;
   background: #fff;
   transform: translate(-50%, -50%) scale(var(--inv-scale, 1));
-  opacity: 0;
 }
 
 .image-handle[data-edge='n']::after,
@@ -388,44 +458,9 @@ body.resizing .text-box-handle::after {
   height: 6px;
 }
 
-/* the corners: square hit areas, over the sides' ends, with a small square handle */
-.image-handle.image-corner {
-  width: calc(14px * var(--inv-scale, 1));
-  height: calc(14px * var(--inv-scale, 1));
-  z-index: 1;
-}
-
-.image-handle[data-edge='nw'] {
-  left: calc(-7px * var(--inv-scale, 1));
-  top: calc(-7px * var(--inv-scale, 1));
-  cursor: nwse-resize;
-}
-
-.image-handle[data-edge='ne'] {
-  right: calc(-7px * var(--inv-scale, 1));
-  top: calc(-7px * var(--inv-scale, 1));
-  cursor: nesw-resize;
-}
-
-.image-handle[data-edge='sw'] {
-  left: calc(-7px * var(--inv-scale, 1));
-  bottom: calc(-7px * var(--inv-scale, 1));
-  cursor: nesw-resize;
-}
-
-.image-handle[data-edge='se'] {
-  right: calc(-7px * var(--inv-scale, 1));
-  bottom: calc(-7px * var(--inv-scale, 1));
-  cursor: nwse-resize;
-}
-
 .image-handle.image-corner::after {
   width: 8px;
   height: 8px;
-}
-
-.image-block.is-selected .image-handle::after {
-  opacity: 1;
 }
 
 /* ---------------------------------------------------------------- the right-click menu */
@@ -466,4 +501,95 @@ body.resizing .text-box-handle::after {
 .context-menu button:focus-visible {
   background: rgba(33, 33, 33, 0.08);
   outline: none;
+}
+
+/* ---------------------------------------------------------------- the line's layout, picked up */
+
+/* a wide, unseen line over the drawn one: press it to pick up the line's frame, drag it to move it */
+.logo-line line.line-hit {
+  stroke: transparent;
+  stroke-opacity: 1;
+  stroke-width: calc(14px * var(--inv-scale, 1));
+  vector-effect: none;
+  pointer-events: stroke;
+  cursor: move;
+}
+
+/* the frame the line's layout keeps to, while it's picked: a dashed outline */
+.line-frame-outline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  border: calc(1px * var(--inv-scale, 1)) dashed rgba(33, 33, 33, 0.45);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- a picture in its block */
+
+/* cropped to fill the block, as web-1's pictures (object-fit: cover) */
+.image-block img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* until there is one: a button to add it, in the middle, at screen size */
+.image-upload {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-h, 24px);
+  padding: 0 10px;
+  border: 1px solid rgba(33, 33, 33, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translate(-50%, -50%) scale(var(--inv-scale, 1));
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.image-block:hover .image-upload,
+.image-block.is-selected .image-upload,
+.image-upload:focus-visible {
+  opacity: 1;
+}
+
+.image-upload:hover {
+  background: #fff;
+}
+
+/* a picture file dragged over a block */
+.image-block.is-dropping {
+  box-shadow: inset 0 0 0 calc(2px * var(--inv-scale, 1)) var(--ink);
+}
+
+/* hyphenation, when a block asks for it: long words break across lines with a hyphen (the browser's
+   English rules: the page is lang="en") */
+.logo-text-in.is-hyphenated {
+  -webkit-hyphens: auto;
+  hyphens: auto;
+}
+
+/* the hyphenation toggle: greyed while it's off */
+.box-panel button.box-panel-icon[aria-pressed='false'] {
+  color: rgba(33, 33, 33, 0.4);
+}
+
+.box-panel button.box-panel-icon[aria-pressed='true'] {
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
 }

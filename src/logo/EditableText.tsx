@@ -15,7 +15,7 @@ interface EditableTextProps {
 
 /**
  * Type on the canvas that edits in place: double-click it, type (Return for a new line), then click
- * away or press ⌘Return to keep it, Escape to drop the change.
+ * away, press Escape or ⌘Return to keep it. To go back on a change, undo it (⌘Z) once out.
  */
 export function EditableText({ value, onChange, textRef, className = '', style, placeholder, editNow = false }: EditableTextProps) {
   const [editing, setEditing] = useState(false);
@@ -73,11 +73,8 @@ export function EditableText({ value, onChange, textRef, className = '', style, 
       onBlur={() => editing && finish(true)}
       onKeyDown={(e) => {
         if (!editing) return;
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          finish(false);
-          el.current?.blur();
-        } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        // Escape steps out of the text, keeping what was typed, as clicking away does
+        if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
           e.preventDefault();
           el.current?.blur();
         }

@@ -50,7 +50,7 @@ function readLines(art: HTMLElement) {
   const out: { x1: number; y1: number; x2: number; y2: number; stroke: string; width: number; opacity: number }[] = [];
   for (const line of art.querySelectorAll<SVGLineElement>('svg line')) {
     const svg = line.ownerSVGElement;
-    if (!svg || !shown(svg) || svg.closest('.canvas-grid')) continue;
+    if (!svg || !shown(svg) || svg.closest('.canvas-grid') || line.classList.contains('line-hit')) continue;
     const cs = getComputedStyle(line);
     const n = (a: string) => parseFloat(line.getAttribute(a) ?? '0');
     out.push({ x1: n('x1'), y1: n('y1'), x2: n('x2'), y2: n('y2'), stroke: cs.stroke, width: parseFloat(cs.strokeWidth) || 1, opacity: parseFloat(cs.strokeOpacity) });
@@ -58,17 +58,32 @@ function readLines(art: HTMLElement) {
   return out;
 }
 
-/** the pictures (light grey blocks for now), in design px, in the order they're drawn */
-function readImages(art: HTMLElement, f: ReturnType<typeof frame>) {
-  return [...art.querySelectorAll<HTMLElement>('.image-block')].filter(shown).map((el) => {
+/** a blob's contents as a data: URL, so the SVG carries the picture itself */
+const dataUrl = (blob: Blob) =>
+  new Promise<string>((done, fail) => {
+    const r = new FileReader();
+    r.onload = () => done(r.result as string);
+    r.onerror = () => fail(r.error);
+    r.readAsDataURL(blob);
+  });
+
+/** the picture blocks, in design px, in the order they're drawn: their placeholder colour, and the
+ * picture in each (as a data: URL), if there is one */
+async function readImages(art: HTMLElement, f: ReturnType<typeof frame>) {
+  const out: { x: number; y: number; w: number; h: number; fill: string; href: string | null }[] = [];
+  for (const el of art.querySelectorAll<HTMLElement>('.image-block')) {
+    if (!shown(el)) continue;
     const r = el.getBoundingClientRect();
     const a = f.toDesign(r.left, r.top);
     const b = f.toDesign(r.right, r.bottom);
     // only what's on the page: a picture bleeds off it, it doesn't hang past it
     const x0 = Math.max(a.x, 0);
     const y0 = Math.max(a.y, 0);
-    return { x: x0, y: y0, w: Math.min(b.x, f.w) - x0, h: Math.min(b.y, f.h) - y0, fill: getComputedStyle(el).backgroundColor };
-  });
+    const img = el.querySelector('img');
+    const href = img?.src ? await fetch(img.src).then((res) => res.blob()).then(dataUrl) : null;
+    out.push({ x: x0, y: y0, w: Math.min(b.x, f.w) - x0, h: Math.min(b.y, f.h) - y0, fill: getComputedStyle(el).backgroundColor, href });
+  }
+  return out;
 }
 
 /** a glyph to outline: the character as shown, where its box starts, its baseline, size and weight */
@@ -93,10 +108,17 @@ function readGlyphs(art: HTMLElement, f: ReturnType<typeof frame>) {
     const size = parseFloat(cs.fontSize);
     const weight = parseInt(cs.fontWeight, 10) || 400;
     const upper = cs.textTransform === 'uppercase';
+    // a hyphenated block: where the browser broke a word across lines, it drew a hyphen that isn't in
+    // the text, so one is added at the end of the line, as shown
+    const hyphenated = cs.hyphens === 'auto' || cs.getPropertyValue('-webkit-hyphens') === 'auto';
     const text = node.data;
+    let prev: { ch: string; right: number; top: number; baseline: number; h: number } | null = null;
     for (let i = 0; i < text.length; i++) {
       const raw = text[i];
-      if (/\s/.test(raw)) continue;
+      if (/\s/.test(raw)) {
+        prev = null;
+        continue;
+      }
       range.setStart(node, i);
       range.setEnd(node, i + 1);
       const rects = range.getClientRects();
@@ -106,7 +128,12 @@ function readGlyphs(art: HTMLElement, f: ReturnType<typeof frame>) {
       // the box is the font's ascent over its descent (930 : 230 of 1000), so its baseline sits that
       // share of the way down
       const h = r.height / f.scale;
-      out.push({ ch: upper ? raw.toUpperCase() : raw, x: top.x, baseline: top.y + (h * 930) / 1160, size, weight, fill: cs.color });
+      const baseline = top.y + (h * 930) / 1160;
+      if (hyphenated && prev && /\p{L}/u.test(prev.ch) && /\p{L}/u.test(raw) && top.y > prev.top + prev.h / 2) {
+        out.push({ ch: '-', x: prev.right, baseline: prev.baseline, size, weight, fill: cs.color });
+      }
+      out.push({ ch: upper ? raw.toUpperCase() : raw, x: top.x, baseline, size, weight, fill: cs.color });
+      prev = { ch: raw, right: f.toDesign(r.right, r.top).x, top: top.y, baseline, h };
     }
   }
   return out;
@@ -119,12 +146,23 @@ export async function canvasSvg(art: HTMLElement) {
   const f = frame(art);
   const lines = readLines(art);
   const glyphs = readGlyphs(art, f);
-  const images = readImages(art, f);
+  const images = await readImages(art, f);
 
   const parts: string[] = [];
   parts.push(`<rect width="${f.w}" height="${f.h}" fill="${PAPER}"/>`);
   const r = (n: number) => Math.round(n * 100) / 100;
-  for (const i of images) parts.push(`<rect x="${r(i.x)}" y="${r(i.y)}" width="${r(i.w)}" height="${r(i.h)}" fill="${i.fill}"/>`);
+  images.forEach((i, n) => {
+    const box = `x="${r(i.x)}" y="${r(i.y)}" width="${r(i.w)}" height="${r(i.h)}"`;
+    if (!i.href) {
+      parts.push(`<rect ${box} fill="${i.fill}"/>`);
+      return;
+    }
+    // the picture cropped to its block, as on the page: scaled to cover it, centred, clipped to it
+    parts.push(
+      `<clipPath id="pic${n}"><rect ${box}/></clipPath>` +
+        `<image ${box} href="${i.href}" preserveAspectRatio="xMidYMid slice" clip-path="url(#pic${n})"/>`,
+    );
+  });
   for (const l of lines) {
     if (!(l.opacity > 0)) continue;
     const op = l.opacity < 1 ? ` stroke-opacity="${l.opacity}"` : '';

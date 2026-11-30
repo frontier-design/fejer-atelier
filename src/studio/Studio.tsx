@@ -5,7 +5,7 @@ import { useHistory } from '../hooks/useHistory';
 import { CanvasGrid } from '../logo/CanvasGrid';
 import { LOGO_TEXT, LogoArt, type TextSlot } from '../logo/LogoArt';
 import { MonogramArt } from '../logo/MonogramArt';
-import { SLOTS, type ImageBlock, type Size, type Slot } from '../logo/layout';
+import { SLOTS, type FreeText, type ImageBlock, type Size, type Slot } from '../logo/layout';
 import type { MonogramLine } from '../logo/monogram';
 import { EyeIcon, GridIcon } from '../panel/icons';
 import { ControlPanel, HistoryButtons, IconToggle, IconToggleRow, PanelSection, ScrubRow, SegmentedRow, SelectRow } from '../panel/ControlPanel';
@@ -14,8 +14,8 @@ import { ExportRows } from '../panel/ExportRow';
 /** which logo is on the canvas: the two-line wordmark or the F/A monogram */
 type Logo = 'wordmark' | 'monogram';
 
-/** the canvas a fresh board starts with, in design px: the experiments' 1280 × 832 slide */
-const DEFAULT_CANVAS: Size = { w: 1280, h: 832 };
+/** the page a fresh board starts with, in design px: a social post, 1080 × 1350 (4 : 5) */
+const DEFAULT_CANVAS: Size = { w: 1080, h: 1350 };
 
 const LOGOS = [
   ['wordmark', 'Fejér Atelier'],
@@ -70,6 +70,28 @@ const isImages = (v: unknown): v is ImageBlock[] =>
       typeof i.bleedR === 'boolean' &&
       typeof i.top === 'number' &&
       typeof i.bottom === 'number',
+  );
+const isGeometry = (i: ImageBlock) =>
+  i &&
+  typeof i.id === 'string' &&
+  Number.isInteger(i.col) &&
+  Number.isInteger(i.span) &&
+  typeof i.bleedL === 'boolean' &&
+  typeof i.bleedR === 'boolean' &&
+  typeof i.top === 'number' &&
+  typeof i.bottom === 'number' &&
+  (i.src === undefined || typeof i.src === 'string');
+const isFrame = (v: unknown): v is ImageBlock | null => v === null || isGeometry(v as ImageBlock);
+const isTexts = (v: unknown): v is FreeText[] =>
+  Array.isArray(v) &&
+  v.every(
+    (t) =>
+      t &&
+      typeof t.id === 'string' &&
+      Number.isInteger(t.col) &&
+      typeof t.top === 'number' &&
+      typeof t.text === 'string' &&
+      (t.cols === null || Number.isInteger(t.cols)),
   );
 const isPercent = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 100;
 /** canvas sizes to start from, in design px, each in its usual orientation. Paper at 96 px an inch,
@@ -139,6 +161,9 @@ export function Studio() {
   const [canvas, setCanvas] = usePersistentState<Size>('fejer-brand.canvas', DEFAULT_CANVAS, isCanvas);
   // the pictures on the page
   const [images, setImages] = usePersistentState<ImageBlock[]>('fejer-brand.images', [], isImages);
+  // text placed freely on the page, and the frame the line's layout keeps to (null: the whole page)
+  const [texts, setTexts] = usePersistentState<FreeText[]>('fejer-brand.texts.free', [], isTexts);
+  const [frame, setFrame] = usePersistentState<ImageBlock | null>('fejer-brand.line-frame', null, isFrame);
   // the line's opacity, 0–100 %
   const [lineOpacity, setLineOpacity] = usePersistentState('fejer-brand.line-opacity', 100, isPercent);
   // and whether it's shown at all: hiding it keeps its opacity for when it comes back
@@ -147,7 +172,7 @@ export function Studio() {
   // undo and redo cover the board: which logo, its blocks or line, and the canvas size (not the grid,
   // which is a view of it)
   const apply = useCallback(
-    (d: { logo: Logo; blocks: Record<Slot, TextSlot>; monogramLine: MonogramLine; canvas: Size; lineOpacity: number; lineShown: boolean; images: ImageBlock[] }) => {
+    (d: { logo: Logo; blocks: Record<Slot, TextSlot>; monogramLine: MonogramLine; canvas: Size; lineOpacity: number; lineShown: boolean; images: ImageBlock[]; texts: FreeText[]; frame: ImageBlock | null }) => {
       setLogo(d.logo);
       setBlocks(d.blocks);
       setMonogramLine(d.monogramLine);
@@ -155,10 +180,12 @@ export function Studio() {
       setLineOpacity(d.lineOpacity);
       setLineShown(d.lineShown);
       setImages(d.images);
+      setTexts(d.texts);
+      setFrame(d.frame);
     },
-    [setLogo, setBlocks, setMonogramLine, setCanvas, setLineOpacity, setLineShown, setImages],
+    [setLogo, setBlocks, setMonogramLine, setCanvas, setLineOpacity, setLineShown, setImages, setTexts, setFrame],
   );
-  const history = useHistory({ logo, blocks, monogramLine, canvas, lineOpacity, lineShown, images }, apply);
+  const history = useHistory({ logo, blocks, monogramLine, canvas, lineOpacity, lineShown, images, texts, frame }, apply);
   const { undo, redo } = history;
   const preset = presetOf(canvas);
 
@@ -187,7 +214,17 @@ export function Studio() {
           // the line's opacity reaches the line through a CSS variable, on screen and in the export
           <div style={{ display: 'contents', '--line-opacity': lineShown ? lineOpacity / 100 : 0 } as CSSProperties}>
             {logo === 'wordmark' ? (
-              <LogoArt blocks={blocks} onBlockChange={changeBlock} images={images} onImagesChange={setImages} size={size} />
+              <LogoArt
+                blocks={blocks}
+                onBlockChange={changeBlock}
+                texts={texts}
+                onTextsChange={setTexts}
+                images={images}
+                onImagesChange={setImages}
+                frame={frame}
+                onFrameChange={setFrame}
+                size={size}
+              />
             ) : (
               <MonogramArt line={monogramLine} size={size} />
             )}

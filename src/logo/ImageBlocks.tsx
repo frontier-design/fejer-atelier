@@ -1,20 +1,18 @@
-import type { PointerEvent as ReactPointerEvent } from 'react';
-import { imageRect, leftStops, nearestStop, rightStops, snapY, type ImageBlock, type Size } from './layout';
+import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { UploadIcon } from '../panel/icons';
+import { firstPicture, usePictureUrl } from './imageStore';
+import { GRID, grid, imageRect, leftStops, nearestStop, rightStops, snapY, type ImageBlock, type Size } from './layout';
 
 type Edge = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
 /** the four sides, and the four corners, which move a side and a top or bottom at once */
 const EDGES: Edge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 
+/** the placeholders' stone, a shade apart from one picture to the next, so pictures set flush against
+ * each other can be told apart */
+const SHADES = ['#d9d2c5', '#cbc3b4', '#e2dcd1', '#c2b9a8', '#d3cbbd'];
+
 /** the smallest a picture gets, top to bottom, design px */
 const MIN_H = 10;
-
-interface ImageBlocksProps {
-  size: Size;
-  images: ImageBlock[];
-  onChange: (id: string, image: ImageBlock) => void;
-  selected: string | null;
-  onSelect: (id: string) => void;
-}
 
 /** the pointer in the page's design px: the page is scaled to fit the window */
 function designPointer(el: Element) {
@@ -26,8 +24,8 @@ function designPointer(el: Element) {
   };
 }
 
-/** drag something with the pointer: `move` gets how far it's gone, in design px */
-function drag(down: ReactPointerEvent<HTMLElement>, move: (d: { x: number; y: number }, at: { x: number; y: number }) => void) {
+/** drag with the pointer: `move` gets how far it's gone since the press, in design px */
+function drag(down: ReactPointerEvent<HTMLElement>, move: (d: { x: number; y: number }) => void) {
   if (down.button !== 0) return;
   down.preventDefault();
   const el = down.currentTarget;
@@ -37,7 +35,7 @@ function drag(down: ReactPointerEvent<HTMLElement>, move: (d: { x: number; y: nu
   const p0 = toDesign(down);
   const onMove = (e: PointerEvent) => {
     const p = toDesign(e);
-    move({ x: p.x - p0.x, y: p.y - p0.y }, p);
+    move({ x: p.x - p0.x, y: p.y - p0.y });
   };
   const up = () => {
     el.removeEventListener('pointermove', onMove);
@@ -50,78 +48,231 @@ function drag(down: ReactPointerEvent<HTMLElement>, move: (d: { x: number; y: nu
   el.addEventListener('pointercancel', up);
 }
 
+/** a top and bottom moved together, held at a margin, the page's edge or another picture's edge when
+ * either comes near one */
+function slide(size: Size, top: number, h: number, also: number[]) {
+  let t = Math.min(Math.max(top, 0), size.h - h);
+  const st = snapY(size, t, also);
+  const sb = snapY(size, t + h, also);
+  if (st !== Math.round(t)) t = st;
+  else if (sb !== Math.round(t + h)) t = sb - h;
+  return { top: Math.round(t), bottom: Math.round(t + h) };
+}
+
 /**
- * The pictures on the page, as light grey blocks for now. Click one to select it; drag it to move it
- * (it keeps its width in columns, its left side taking the nearest column edge, or the page's edge to
- * bleed); drag its edges to resize it the same way. Its top and bottom are free, held at the margins
- * and the page's edges.
+ * Moving a picture: it keeps its width in columns, its first column the nearest to where it's been
+ * dragged, never so far it would run off the grid. On an outer column it bleeds once its side is
+ * dragged closer to the page's edge than to the margin. Up and down it slides freely, held at the
+ * margins and the edges.
  */
-export function ImageBlocks({ size, images, onChange, selected, onSelect }: ImageBlocksProps) {
-  const moveImage = (img: ImageBlock) => (down: ReactPointerEvent<HTMLElement>) => {
-    // a press on an edge handle resizes instead
-    if ((down.target as Element).closest('.image-handle')) return;
-    onSelect(img.id);
-    const r0 = imageRect(size, img);
-    drag(down, (d) => {
-      // across: the left side to the nearest stop, the columns kept
-      const stop = nearestStop(leftStops(size), r0.x + d.x);
-      // down: the same height, held at a margin or edge when either side comes near one
-      const h = r0.h;
-      let top = Math.min(Math.max(r0.y + d.y, 0), size.h - h);
-      const snappedTop = snapY(size, top);
-      const snappedBottom = snapY(size, top + h);
-      if (snappedTop !== Math.round(top)) top = snappedTop;
-      else if (snappedBottom !== Math.round(top + h)) top = snappedBottom - h;
-      onChange(img.id, { ...img, col: stop.col, span: r0.span, bleedL: stop.bleed, top: Math.round(top), bottom: Math.round(top + h) });
-    });
-  };
+/** the other pictures' tops and bottoms, for one to sit flush on */
+const edgesY = (size: Size, others: ImageBlock[]) =>
+  others.flatMap((o) => {
+    const r = imageRect(size, o);
+    return [r.y, r.y + r.h];
+  });
 
-  const resize = (img: ImageBlock, edge: Edge) => (down: ReactPointerEvent<HTMLElement>) => {
-    onSelect(img.id);
-    const r0 = imageRect(size, img);
-    const end = r0.col + r0.span - 1;
-    drag(down, (_, at) => {
-      let next = { ...img };
-      // across: the left or right side to the nearest column edge (or the page's edge, to bleed)
-      if (edge.includes('w')) {
-        const stop = nearestStop(leftStops(size).filter((st) => st.col <= end), at.x);
-        next = { ...next, col: stop.col, span: end - stop.col + 1, bleedL: stop.bleed };
-      } else if (edge.includes('e')) {
-        const stop = nearestStop(rightStops(size).filter((st) => st.col >= r0.col), at.x);
-        next = { ...next, col: r0.col, span: stop.col - r0.col + 1, bleedR: stop.bleed };
-      }
-      // up and down: free, held at the margins and the page's edges
-      if (edge.includes('n')) next = { ...next, top: Math.min(Math.max(snapY(size, at.y), 0), r0.y + r0.h - MIN_H) };
-      else if (edge.includes('s')) next = { ...next, bottom: Math.max(Math.min(snapY(size, at.y), size.h), r0.y + MIN_H) };
-      onChange(img.id, next);
-    });
+export function moved(size: Size, img: ImageBlock, d: { x: number; y: number }, others: ImageBlock[] = []): ImageBlock {
+  const g = grid(size);
+  const r0 = imageRect(size, img);
+  const pitch = g.col + GRID.gutter;
+  const col = Math.min(Math.max(Math.round((g.left(r0.col) + d.x - GRID.margin) / pitch) + 1, 1), g.n - r0.span + 1);
+  const left = r0.x + d.x;
+  const right = r0.x + r0.w + d.x;
+  return {
+    ...img,
+    col,
+    span: r0.span,
+    bleedL: col === 1 && left < GRID.margin / 2,
+    bleedR: col + r0.span - 1 === g.n && right > size.w - GRID.margin / 2,
+    ...slide(size, r0.y + d.y, r0.h, edgesY(size, others)),
   };
+}
 
+/**
+ * Resizing a picture by a side or a corner: each side moved goes where it's been dragged (from where
+ * it was, not where the pointer pressed, so nothing jumps), across to the nearest column edge or the
+ * page's edge, up and down freely, held at the margins and the edges.
+ */
+export function resized(size: Size, img: ImageBlock, edge: Edge, d: { x: number; y: number }, others: ImageBlock[] = []): ImageBlock {
+  const r0 = imageRect(size, img);
+  const end = r0.col + r0.span - 1;
+  const also = edgesY(size, others);
+  // a side can go flush across the gutter only where another picture's side is there to meet it
+  const sides = others.flatMap((o) => {
+    const r = imageRect(size, o);
+    return [r.x, r.x + r.w];
+  });
+  const meets = (st: { x: number; flush: boolean }) => !st.flush || sides.some((x) => Math.abs(x - st.x) < 0.5);
+  let next: ImageBlock = { ...img, col: r0.col, span: r0.span, bleedL: r0.bleedL, bleedR: r0.bleedR, flushL: r0.flushL, flushR: r0.flushR };
+  if (edge.includes('w')) {
+    const stop = nearestStop(leftStops(size).filter((st) => st.col <= end && meets(st)), r0.x + d.x);
+    next = { ...next, col: stop.col, span: end - stop.col + 1, bleedL: stop.bleed, flushL: stop.flush };
+  } else if (edge.includes('e')) {
+    const stop = nearestStop(rightStops(size).filter((st) => st.col >= r0.col && meets(st)), r0.x + r0.w + d.x);
+    next = { ...next, span: stop.col - r0.col + 1, bleedR: stop.bleed, flushR: stop.flush };
+  }
+  if (edge.includes('n')) next = { ...next, top: Math.min(Math.max(snapY(size, r0.y + d.y, also), 0), r0.y + r0.h - MIN_H) };
+  else if (edge.includes('s')) next = { ...next, bottom: Math.max(Math.min(snapY(size, r0.y + r0.h + d.y, also), size.h), r0.y + MIN_H) };
+  return next;
+}
+
+interface ImageBlocksProps {
+  size: Size;
+  images: ImageBlock[];
+  onChange: (id: string, image: ImageBlock) => void;
+  selected: string | null;
+  onSelect: (id: string) => void;
+  /** a picture chosen, pasted or dropped for a block */
+  onPicture: (id: string, file: File) => void;
+}
+
+/** the pictures on the page: press one to select it, drag it to move it */
+export function ImageBlocks({ size, images, onChange, selected, onSelect, onPicture }: ImageBlocksProps) {
   return (
     <>
-      {images.map((img) => {
-        const r = imageRect(size, img);
-        return (
-          <div
-            key={img.id}
-            className={`image-block${selected === img.id ? ' is-selected' : ''}`}
-            data-image={img.id}
-            style={{ transform: `translate(${r.x}px, ${r.y}px)`, width: r.w, height: r.h }}
-            onPointerDown={moveImage(img)}
-          >
-            {EDGES.map((edge) => (
-              <div
-                key={edge}
-                className={`image-handle${edge.length === 2 ? ' image-corner' : ''}`}
-                data-edge={edge}
-                role="separator"
-                aria-label={edge.length === 2 ? 'Picture size' : edge === 'n' || edge === 's' ? 'Picture height' : 'Picture width'}
-                onPointerDown={resize(img, edge)}
-              />
-            ))}
-          </div>
-        );
-      })}
+      {images.map((img, i) => (
+        <Picture
+          key={img.id}
+          size={size}
+          img={img}
+          others={images.filter((o) => o.id !== img.id)}
+          shade={SHADES[i % SHADES.length]}
+          selected={selected === img.id}
+          onSelect={() => onSelect(img.id)}
+          onChange={(next) => onChange(img.id, next)}
+          onPicture={(file) => onPicture(img.id, file)}
+        />
+      ))}
     </>
+  );
+}
+
+/** opens the file picker for a picture */
+export function choosePicture(onFile: (file: File) => void) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = () => {
+    const file = firstPicture(input.files);
+    if (file) onFile(file);
+  };
+  input.click();
+}
+
+/**
+ * One picture block: the picture filling it (cropped to fit, as web-1's pictures), or until there is
+ * one a stone placeholder with a button to choose one. A picture file dropped on it fills it too.
+ */
+function Picture({
+  size,
+  img,
+  others,
+  shade,
+  selected,
+  onSelect,
+  onChange,
+  onPicture,
+}: {
+  size: Size;
+  img: ImageBlock;
+  others: ImageBlock[];
+  shade: string;
+  selected: boolean;
+  onSelect: () => void;
+  onChange: (next: ImageBlock) => void;
+  onPicture: (file: File) => void;
+}) {
+  const r = imageRect(size, img);
+  const url = usePictureUrl(img.src);
+  const dragDepth = useRef(0);
+  return (
+    <div
+      className={`image-block${selected ? ' is-selected' : ''}${url ? ' has-picture' : ''}`}
+      data-image={img.id}
+      style={{ transform: `translate(${r.x}px, ${r.y}px)`, width: r.w, height: r.h, background: shade }}
+      onPointerDown={(down) => {
+        if ((down.target as Element).closest('.image-upload')) return;
+        onSelect();
+        drag(down, (d) => onChange(moved(size, img, d, others)));
+      }}
+      onDragEnter={(e) => {
+        dragDepth.current++;
+        e.currentTarget.classList.add('is-dropping');
+      }}
+      onDragLeave={(e) => {
+        if (--dragDepth.current <= 0) e.currentTarget.classList.remove('is-dropping');
+      }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        dragDepth.current = 0;
+        e.currentTarget.classList.remove('is-dropping');
+        const file = firstPicture(e.dataTransfer.files);
+        if (file) onPicture(file);
+      }}
+    >
+      {url && <img src={url} alt="" draggable={false} />}
+      {!url && (
+        <button
+          type="button"
+          className="image-upload"
+          onClick={() => {
+            onSelect();
+            choosePicture(onPicture);
+          }}
+        >
+          <UploadIcon />
+          Add picture
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The selected picture's frame and its eight handles, drawn over everything else on the page (the
+ * type and the line included), so every handle can be reached. A handle on a side that meets the
+ * page's edge sits just inside it, where it can still be seen and grabbed.
+ */
+export function ImageHandles({
+  size,
+  image,
+  others = [],
+  onChange,
+}: {
+  size: Size;
+  image: ImageBlock;
+  /** the other pictures, for its top and bottom to sit flush on */
+  others?: ImageBlock[];
+  onChange: (image: ImageBlock) => void;
+}) {
+  const r = imageRect(size, image);
+  const at = {
+    l: r.x <= 0.5,
+    r: r.x + r.w >= size.w - 0.5,
+    t: r.y <= 0.5,
+    b: r.y + r.h >= size.h - 0.5,
+  };
+  return (
+    <div
+      className="image-frame"
+      data-edge-l={at.l || undefined}
+      data-edge-r={at.r || undefined}
+      data-edge-t={at.t || undefined}
+      data-edge-b={at.b || undefined}
+      style={{ transform: `translate(${r.x}px, ${r.y}px)`, width: r.w, height: r.h }}
+    >
+      {EDGES.map((edge) => (
+        <div
+          key={edge}
+          className={`image-handle${edge.length === 2 ? ' image-corner' : ''}`}
+          data-edge={edge}
+          role="separator"
+          aria-label={edge.length === 2 ? 'Picture size' : edge === 'n' || edge === 's' ? 'Picture height' : 'Picture width'}
+          onPointerDown={(down) => drag(down, (d) => onChange(resized(size, image, edge, d, others)))}
+        />
+      ))}
+    </div>
   );
 }

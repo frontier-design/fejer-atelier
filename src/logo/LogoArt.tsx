@@ -1,9 +1,29 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AddBlock, BoxPanel, ImagePanel } from './BoxControls';
+import { useEffect, useRef, useState } from 'react';
+import { AddBlock, BoxPanel, FramePanel, ImagePanel } from './BoxControls';
 import { ContextMenu } from './ContextMenu';
-import { ImageBlocks } from './ImageBlocks';
-import { ImageIcon } from '../panel/icons';
-import { grid, imageRect, layoutLogo, newImage, SLOTS, type ImageBlock, type Size, type Slot, type TextBoxIn } from './layout';
+import { choosePicture, ImageBlocks, ImageHandles, moved } from './ImageBlocks';
+import { firstPicture, putPicture } from './imageStore';
+import { ImageIcon, TextIcon } from '../panel/icons';
+import {
+  defaultFrame,
+  grid,
+  imageRect,
+  layoutLogo,
+  LINE_FRAME,
+  lineSegments,
+  newImage,
+  newText,
+  PLACEHOLDER_TEXT,
+  SLOTS,
+  snapY,
+  textPlace,
+  type FreeText,
+  type ImageBlock,
+  type Rect,
+  type Size,
+  type Slot,
+  type TextBoxIn,
+} from './layout';
 import { TextBox } from './TextBox';
 import './LogoArt.css';
 
@@ -22,6 +42,8 @@ export interface TextSlot {
   size?: number;
   /** its width in columns, once its handle has set one; null fits it to its text */
   cols: number | null;
+  /** long words broken across lines with a hyphen */
+  hyphens?: boolean;
 }
 
 /** how a picture sits, in words: its columns, and where it bleeds */
@@ -54,67 +76,115 @@ interface LogoArtProps {
   size: Size;
   blocks: Record<Slot, TextSlot>;
   onBlockChange: (slot: Slot, change: Partial<TextSlot>) => void;
+  /** text placed freely on the page, from the right-click menu */
+  texts: FreeText[];
+  onTextsChange: (change: (texts: FreeText[]) => FreeText[]) => void;
   images: ImageBlock[];
   onImagesChange: (change: (images: ImageBlock[]) => ImageBlock[]) => void;
+  /** the frame the line's layout keeps to; null: the page inside its margins */
+  frame: ImageBlock | null;
+  onFrameChange: (frame: ImageBlock | null) => void;
 }
 
+const isSlot = (k: string): k is Slot => k === 'tip' || k === 'foot';
+const isTyping = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
 /**
- * The line and the blocks of text at its ends (the logo is one of them), on the canvas in design px,
- * laid out as the web-1 hero. Click a block to select it (its panel can remove it), double-click to
- * edit it, drag its edge to widen it; hover an empty end to add a block there.
+ * The page: pictures, the line and the text at its ends (the logo is one of them), and text placed
+ * freely, in design px, laid out as the web-1 hero. Pictures and free text take their space first; the
+ * line's layout keeps to its frame and to the space they leave. Click anything to select it; Shift
+ * adds text blocks to a selection; right-click the page to add a picture or text.
  */
-export function LogoArt({ size, blocks, onBlockChange, images, onImagesChange }: LogoArtProps) {
-  const [sizes, setSizes] = useState<Partial<Record<Slot, Size>>>({});
-  const onSize = useMemo(
-    () =>
-      Object.fromEntries(
-        SLOTS.map((slot) => [
-          slot,
-          (sz: Size) => setSizes((ss) => (ss[slot]?.w === sz.w && ss[slot]?.h === sz.h ? ss : { ...ss, [slot]: sz })),
-        ]),
-      ) as Record<Slot, (sz: Size) => void>,
-    [],
-  );
-  // the blocks picked by clicks (Shift adds), for the panel, the last picked first; and one just added,
-  // to edit straight away
-  const [selected, setSelected] = useState<Slot[]>([]);
-  const [fresh, setFresh] = useState<Slot | null>(null);
-  // the picture picked by a click, and the right-click menu, where it was opened (screen and page)
+export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, images, onImagesChange, frame, onFrameChange }: LogoArtProps) {
+  // every text block's measured size, by key ('tip', 'foot', or a free block's id)
+  const [sizes, setSizes] = useState<Record<string, Size>>({});
+  const setters = useRef(new Map<string, (sz: Size) => void>());
+  const onSize = (key: string) => {
+    if (!setters.current.has(key))
+      setters.current.set(key, (sz) => setSizes((ss) => (ss[key]?.w === sz.w && ss[key]?.h === sz.h ? ss : { ...ss, [key]: sz })));
+    return setters.current.get(key)!;
+  };
+  // the text blocks picked by clicks (Shift adds), the last picked first; one just added, to edit
+  const [selected, setSelected] = useState<string[]>([]);
+  const [fresh, setFresh] = useState<string | null>(null);
+  // the picture picked, the line's frame picked, and the right-click menu (screen and page)
   const [pickedImage, setPickedImage] = useState<string | null>(null);
+  const [frameOn, setFrameOn] = useState(false);
   const [menu, setMenu] = useState<{ screen: { x: number; y: number }; page: { x: number; y: number } } | null>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const g = grid(size);
-  const shown = SLOTS.filter((s) => blocks[s].on);
 
+  // ---- text, at the line's ends and free
+  const shownSlots = SLOTS.filter((s) => blocks[s].on);
+  const keys: string[] = [...shownSlots, ...texts.map((t) => t.id)];
+  const textOf = (k: string): TextSlot | FreeText | undefined => (isSlot(k) ? blocks[k] : texts.find((t) => t.id === k));
+  const changeText = (k: string, change: Partial<TextSlot>) => {
+    if (isSlot(k)) onBlockChange(k, change);
+    else if (change.on === false) onTextsChange((ts) => ts.filter((t) => t.id !== k));
+    else {
+      const { on: _on, ...rest } = change;
+      onTextsChange((ts) => ts.map((t) => (t.id === k ? { ...t, ...rest } : t)));
+    }
+  };
+
+  // ---- what takes its space first: pictures and free text; then the line's layout in its frame
+  const freeRects: Rect[] = texts.map((t) => {
+    const p = textPlace(size, t);
+    return { x: p.x, y: p.y, w: sizes[t.id]?.w ?? 0, h: sizes[t.id]?.h ?? 0 };
+  });
+  const lineFrame = frame ?? defaultFrame(size);
+  const frameRect = imageRect(size, lineFrame);
   const ins: Partial<Record<Slot, TextBoxIn>> = {};
-  for (const s of shown) ins[s] = { w: sizes[s]?.w ?? 0, h: sizes[s]?.h ?? 0 };
-  // the pictures take their space first; the blocks and the line keep to what's left
-  const at = layoutLogo(size, ins, images.map((i) => imageRect(size, i)));
-  const picked = selected.filter((s) => shown.includes(s));
+  for (const s of shownSlots) ins[s] = { w: sizes[s]?.w ?? 0, h: sizes[s]?.h ?? 0 };
+  const taken = [...images.map((i) => imageRect(size, i)), ...freeRects];
+  const at = layoutLogo(size, ins, taken, frameRect);
+  // and the line breaks around anything it would still cross
+  const segments = lineSegments(at.line, taken);
+
+  const picked = selected.filter((k) => keys.includes(k));
   const primary = picked[0] ?? null;
-  const select = (s: Slot, add: boolean) =>
+  const select = (k: string, add: boolean) => {
+    setPickedImage(null);
+    setFrameOn(false);
     setSelected((sel) => {
-      if (!add) return sel.includes(s) && sel.length > 1 ? [s, ...sel.filter((x) => x !== s)] : [s];
+      if (!add) return sel.includes(k) && sel.length > 1 ? [k, ...sel.filter((x) => x !== k)] : [k];
       // Shift-clicking a selected block takes it out; any other joins, and the panel moves to it
-      return sel.includes(s) ? sel.filter((x) => x !== s) : [s, ...sel];
+      return sel.includes(k) ? sel.filter((x) => x !== k) : [k, ...sel];
     });
-  // a change made in the panel goes to every selected block
-  const changeAll = (change: Partial<TextSlot>) => picked.forEach((s) => onBlockChange(s, change));
+  };
+  const changeAll = (change: Partial<TextSlot>) => picked.forEach((k) => changeText(k, change));
   const removeAll = () => {
     changeAll({ on: false });
     setSelected([]);
   };
-  const add = (s: Slot, text: string) => {
+  const addAtEnd = (s: Slot, text: string) => {
     onBlockChange(s, { on: true, text, cols: null, style: 'statement', size: TYPE_SIZE });
     setSelected([s]);
-    // an empty text block goes straight into editing; the logo arrives already written
-    setFresh(text === '' ? s : null);
+    // a text block goes straight into editing, its placeholder selected so typing replaces it; the
+    // logo arrives already written
+    setFresh(text === LOGO_TEXT ? null : s);
   };
 
+  // ---- pictures
   const image = images.find((i) => i.id === pickedImage) ?? null;
+  const changeImage = (id: string, next: ImageBlock) => onImagesChange((is) => is.map((i) => (i.id === id ? next : i)));
   const removeImage = (id: string) => {
     onImagesChange((is) => is.filter((i) => i.id !== id));
     setPickedImage(null);
+  };
+  const fillImage = (id: string, file: File) => {
+    putPicture(file)
+      .then((src) => onImagesChange((is) => is.map((i) => (i.id === id ? { ...i, src } : i))))
+      .catch((e) => {
+        console.error(e);
+        window.alert('That picture could not be read.');
+      });
+  };
+  const pickImage = (id: string) => {
+    setPickedImage(id);
+    setSelected([]);
+    setFrameOn(false);
   };
 
   // a right-click on the page opens the menu for adding things to it
@@ -122,7 +192,7 @@ export function LogoArt({ size, blocks, onBlockChange, images, onImagesChange }:
     const art = layerRef.current?.closest('.art') as HTMLElement | null;
     if (!art) return;
     const open = (e: MouseEvent) => {
-      if ((e.target as Element).closest('.text-box, .add-text')) return;
+      if ((e.target as Element).closest('.add-text')) return;
       e.preventDefault();
       const r = art.getBoundingClientRect();
       const s = r.width / art.offsetWidth || 1;
@@ -132,21 +202,45 @@ export function LogoArt({ size, blocks, onBlockChange, images, onImagesChange }:
     return () => art.removeEventListener('contextmenu', open);
   }, []);
 
-  // a selected picture: a click elsewhere lets go of it, Escape too, and Delete removes it
+  // a selected picture: a click elsewhere lets go, Escape too, Delete removes it, and a picture pasted
+  // from the clipboard fills it
   useEffect(() => {
     if (!image) return;
     const onDown = (e: PointerEvent) => {
-      if (!(e.target as Element).closest('.image-block, .image-panel')) setPickedImage(null);
+      if (!(e.target as Element).closest('.image-block, .image-frame, .image-panel')) setPickedImage(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (isTyping(e.target)) return;
       if (e.key === 'Escape') setPickedImage(null);
       else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         removeImage(image.id);
       }
     };
+    const onPaste = (e: ClipboardEvent) => {
+      if (isTyping(e.target)) return;
+      const file = firstPicture(e.clipboardData?.files);
+      if (!file) return;
+      e.preventDefault();
+      fillImage(image.id, file);
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('paste', onPaste);
+    };
+  });
+
+  // the line's frame, selected: a click elsewhere lets go, Escape too
+  useEffect(() => {
+    if (!frameOn) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element).closest('.line-hit, .image-frame, .frame-panel')) setFrameOn(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setFrameOn(false);
     window.addEventListener('pointerdown', onDown);
     window.addEventListener('keydown', onKey);
     return () => {
@@ -155,15 +249,14 @@ export function LogoArt({ size, blocks, onBlockChange, images, onImagesChange }:
     };
   });
 
-  // a click anywhere but the block or its panel lets go of it; Escape too, and Delete removes it
+  // selected text: a click anywhere but a block or its panel lets go; Escape too, and Delete removes them
   useEffect(() => {
     if (!primary) return;
     const onDown = (e: PointerEvent) => {
       if (!(e.target as Element).closest('.text-box, .box-panel')) setSelected([]);
     };
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName)) return;
+      if (isTyping(e.target)) return;
       if (e.key === 'Escape') setSelected([]);
       else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
@@ -178,6 +271,82 @@ export function LogoArt({ size, blocks, onBlockChange, images, onImagesChange }:
     };
   });
 
+  // one text block, at a line end or free
+  const textBox = (k: string) => {
+    const t = textOf(k)!;
+    const free = !isSlot(k) ? (t as FreeText) : null;
+    const place = free ? textPlace(size, free) : null;
+    const box = free ? { x: place!.x, y: place!.y, w: 0 } : at.boxes[k as Slot];
+    return (
+      <TextBox
+        key={k}
+        box={box}
+        width={t.cols === null ? null : g.span(g.clamp(t.cols))}
+        // fitting its text, it can grow to the page's right margin
+        maxWidth={free ? size.w - 20 - place!.x : g.span(g.n)}
+        text={t.text}
+        textStyle={t.style ?? 'statement'}
+        textSize={t.size ?? TYPE_SIZE}
+        hyphens={!!t.hyphens}
+        onText={(text) => {
+          changeText(k, { text });
+          setFresh(null);
+        }}
+        // each side to the nearest column edge: a free block's either side, a line-end block's free side
+        // (its width); the side a line-end block hangs from moves the line's frame instead
+        onEdge={(side, x) => {
+          const w = sizes[k]?.w ?? 0;
+          if (free) {
+            const right = place!.col + (t.cols ?? g.colsFromLeft(place!.x + w) - place!.col + 1) - 1;
+            if (side === 'right') {
+              changeText(k, { cols: Math.min(Math.max(g.colsFromLeft(x) - place!.col + 1, 1), g.n - place!.col + 1) });
+            } else {
+              const col = Math.min(Math.max(g.n + 1 - g.colsFromRight(x), 1), right);
+              onTextsChange((ts) => ts.map((f) => (f.id === k ? { ...f, col, cols: right - col + 1 } : f)));
+            }
+          } else if (k === 'tip') {
+            // its width: from the column its right side is on, back to the one nearest the pointer
+            const end = g.colsFromLeft((at.boxes.tip?.x ?? 0) + w);
+            if (side === 'left') changeText(k, { cols: Math.min(Math.max(end - (g.n + 1 - g.colsFromRight(x)) + 1, 1), end) });
+            else {
+              // the frame's right side, to the nearest column's right edge
+              const end = Math.min(Math.max(g.colsFromLeft(x), lineFrame.col), g.n);
+              onFrameChange({ ...lineFrame, span: end - lineFrame.col + 1, bleedR: false });
+            }
+          } else {
+            // its width: from the column its left side is on, out to the one nearest the pointer
+            const start = g.n + 1 - g.colsFromRight(at.boxes.foot?.x ?? 0);
+            if (side === 'right') changeText(k, { cols: Math.min(Math.max(g.colsFromLeft(x) - start + 1, 1), g.n - start + 1) });
+            else {
+              // the frame's left side, to the nearest column's left edge
+              const end = lineFrame.col + lineFrame.span - 1;
+              const col = Math.min(Math.max(g.n + 1 - g.colsFromRight(x), 1), end);
+              onFrameChange({ ...lineFrame, col, span: end - col + 1, bleedL: false });
+            }
+          }
+        }}
+        onSize={onSize(k)}
+        slot={k}
+        selected={picked.includes(k)}
+        primary={primary === k}
+        onSelect={(add) => select(k, add)}
+        onFit={() => changeText(k, { cols: null })}
+        editNow={fresh === k}
+        // a free block moves: its left side to the nearest column, its top free, held at the margins
+        onMove={
+          free
+            ? (d) => {
+                const pitch = g.col + 10;
+                const col = Math.min(Math.max(Math.round((place!.x + d.x - 20) / pitch) + 1, 1), g.n);
+                onTextsChange((ts) => ts.map((x) => (x.id === k ? { ...x, col, top: snapY(size, place!.y + d.y) } : x)));
+              }
+            : undefined
+        }
+      />
+    );
+  };
+
+  const primaryText = primary ? textOf(primary) : undefined;
   return (
     <>
       {/* the pictures, under the line and the type */}
@@ -186,66 +355,91 @@ export function LogoArt({ size, blocks, onBlockChange, images, onImagesChange }:
           size={size}
           images={images}
           selected={image?.id ?? null}
-          onSelect={(id) => {
-            setPickedImage(id);
-            setSelected([]);
-          }}
-          onChange={(id, next) => onImagesChange((is) => is.map((i) => (i.id === id ? next : i)))}
+          onSelect={pickImage}
+          onChange={changeImage}
+          onPicture={fillImage}
         />
       </div>
       <svg className="logo-line" width={size.w} height={size.h} aria-hidden="true">
-        <line x1={at.line.from.x} y1={at.line.from.y} x2={at.line.to.x} y2={at.line.to.y} strokeWidth={1} />
-      </svg>
-      {shown.map((s) => (
-        <TextBox
-          key={s}
-          box={at.boxes[s]}
-          width={blocks[s].cols === null ? null : g.span(g.clamp(blocks[s].cols))}
-          // fitting its text, it can grow to the whole width between the margins
-          maxWidth={g.span(g.n)}
-          text={blocks[s].text}
-          textStyle={blocks[s].style ?? 'statement'}
-          textSize={blocks[s].size ?? TYPE_SIZE}
-          onText={(text) => {
-            onBlockChange(s, { text });
-            setFresh(null);
-          }}
-          handle={s === 'foot' ? 'right' : 'left'}
-          // the dragged edge goes to the column edge nearest the pointer
-          onEdge={(x) => onBlockChange(s, { cols: s === 'foot' ? g.colsFromLeft(x) : g.colsFromRight(x) })}
-          onSize={onSize[s]}
-          slot={s}
-          selected={picked.includes(s)}
-          primary={primary === s}
-          onSelect={(add) => {
-            select(s, add);
+        {segments.map((seg, i) => (
+          <line key={i} x1={seg.from.x} y1={seg.from.y} x2={seg.to.x} y2={seg.to.y} strokeWidth={1} />
+        ))}
+        {/* a wider, invisible line over it: press the line to pick up its layout, drag it to move it */}
+        <line
+          className="line-hit"
+          x1={at.line.from.x}
+          y1={at.line.from.y}
+          x2={at.line.to.x}
+          y2={at.line.to.y}
+          onPointerDown={(down) => {
+            if (down.button !== 0) return;
+            setFrameOn(true);
+            setSelected([]);
             setPickedImage(null);
+            const from = lineFrame;
+            const art = (down.currentTarget as Element).closest('.art') as HTMLElement;
+            const scale = art.getBoundingClientRect().width / art.offsetWidth || 1;
+            const x0 = down.clientX;
+            const y0 = down.clientY;
+            const move = (m: PointerEvent) =>
+              onFrameChange(moved(size, from, { x: (m.clientX - x0) / scale, y: (m.clientY - y0) / scale }));
+            const up = () => {
+              window.removeEventListener('pointermove', move);
+              window.removeEventListener('pointerup', up);
+            };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
           }}
-          onFit={() => onBlockChange(s, { cols: null })}
-          editNow={fresh === s}
         />
-      ))}
-      {primary && at.boxes[primary] && (
+      </svg>
+      {keys.map(textBox)}
+      {primary && primaryText && (
         <BoxPanel
-          slot={primary}
-          slots={picked}
-          cols={picked.length > 1 ? null : blocks[primary].cols === null ? null : g.clamp(blocks[primary].cols!)}
+          slot={primary as Slot}
+          slots={picked as Slot[]}
+          cols={picked.length > 1 ? null : primaryText.cols === null ? null : g.clamp(primaryText.cols)}
           // more than one: what they share, or nothing where they differ
-          canFit={picked.some((s) => blocks[s].cols !== null)}
+          canFit={picked.some((k) => textOf(k)?.cols !== null)}
           onAuto={() => changeAll({ cols: null })}
-          textStyle={same(picked.map((s) => blocks[s].style ?? 'statement'))}
+          textStyle={same(picked.map((k) => textOf(k)?.style ?? 'statement'))}
           onTextStyle={(style) => changeAll({ style })}
-          textSize={blocks[primary].size ?? TYPE_SIZE}
-          sizeMixed={same(picked.map((s) => blocks[s].size ?? TYPE_SIZE)) === null}
-          onTextSize={(size) => changeAll({ size })}
+          textSize={primaryText.size ?? TYPE_SIZE}
+          sizeMixed={same(picked.map((k) => textOf(k)?.size ?? TYPE_SIZE)) === null}
+          onTextSize={(sz) => changeAll({ size: sz })}
+          hyphens={picked.every((k) => !!textOf(k)?.hyphens)}
+          onHyphens={(on) => changeAll({ hyphens: on })}
           onRemove={removeAll}
+        />
+      )}
+      {/* the selected picture's handles, over the type and the line so each can be reached */}
+      {image && (
+        <ImageHandles
+          size={size}
+          image={image}
+          others={images.filter((i) => i.id !== image.id)}
+          onChange={(next) => changeImage(image.id, next)}
         />
       )}
       {image && (
         <ImagePanel
           id={image.id}
           label={imageLabel(size, image)}
+          hasPicture={!!image.src}
+          onChoose={() => choosePicture((file) => fillImage(image.id, file))}
+          onClear={() => changeImage(image.id, { ...image, src: undefined })}
           onRemove={() => removeImage(image.id)}
+        />
+      )}
+      {/* the line's frame, picked: its outline and handles, and a panel to put it back */}
+      {frameOn && (
+        <div className="line-frame-outline" style={{ transform: `translate(${frameRect.x}px, ${frameRect.y}px)`, width: frameRect.w, height: frameRect.h }} />
+      )}
+      {frameOn && <ImageHandles size={size} image={lineFrame} onChange={(next) => onFrameChange({ ...next, id: LINE_FRAME })} />}
+      {frameOn && (
+        <FramePanel
+          label={`Line · ${imageLabel(size, lineFrame)}`}
+          canReset={frame !== null}
+          onReset={() => onFrameChange(null)}
         />
       )}
       {menu && (
@@ -254,13 +448,24 @@ export function LogoArt({ size, blocks, onBlockChange, images, onImagesChange }:
           onClose={() => setMenu(null)}
           items={[
             {
+              label: 'Text',
+              icon: <TextIcon />,
+              onSelect: () => {
+                const t = newText(size, menu.page, crypto.randomUUID());
+                onTextsChange((ts) => [...ts, t]);
+                setSelected([t.id]);
+                setPickedImage(null);
+                setFrameOn(false);
+                setFresh(t.id);
+              },
+            },
+            {
               label: 'Image',
               icon: <ImageIcon />,
               onSelect: () => {
                 const img = newImage(size, menu.page, crypto.randomUUID());
                 onImagesChange((is) => [...is, img]);
-                setPickedImage(img.id);
-                setSelected([]);
+                pickImage(img.id);
               },
             },
           ]}
@@ -271,8 +476,8 @@ export function LogoArt({ size, blocks, onBlockChange, images, onImagesChange }:
           key={s}
           slot={s}
           at={s === 'tip' ? at.line.to : at.line.from}
-          onAddText={() => add(s, '')}
-          onAddLogo={() => add(s, LOGO_TEXT)}
+          onAddText={() => addAtEnd(s, PLACEHOLDER_TEXT)}
+          onAddLogo={() => addAtEnd(s, LOGO_TEXT)}
         />
       ))}
     </>
