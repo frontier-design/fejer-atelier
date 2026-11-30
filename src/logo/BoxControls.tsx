@@ -218,3 +218,33 @@ export function AddBlock({ slot, at, onAddText, onAddLogo }: { slot: Slot; at: P
     </div>
   );
 }
+
+/** a selected picture's panel: how it sits, and the bin. Under the picture, or over it near the bottom */
+export function ImagePanel({ id, label, onRemove }: { id: string; label: string; onRemove: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const panel = ref.current;
+      const block = document.querySelector(`.image-block[data-image="${id}"]`);
+      if (!panel || !block) return;
+      const r = block.getBoundingClientRect();
+      const x = Math.min(Math.max(r.left, PANEL_GAP), window.innerWidth - panel.offsetWidth - PANEL_GAP);
+      const below = r.bottom + PANEL_GAP + panel.offsetHeight < window.innerHeight - PANEL_GAP;
+      const y = below ? r.bottom + PANEL_GAP : Math.max(r.top - PANEL_GAP - panel.offsetHeight, PANEL_GAP);
+      panel.style.transform = `translate(${x}px, ${y}px)`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  });
+
+  return createPortal(
+    <div ref={ref} className="box-panel image-panel" role="toolbar" aria-label="Picture">
+      <span className="box-panel-label">{label}</span>
+      <button type="button" className="box-panel-icon" onClick={onRemove} aria-label="Remove" title="Remove (Delete)">
+        <TrashIcon />
+      </button>
+    </div>,
+    document.body,
+  );
+}

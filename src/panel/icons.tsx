@@ -65,3 +65,12 @@ export const GridIcon = () => (
     <path d="M5.25 2.25v9.5M8.75 2.25v9.5" />
   </Icon>
 );
+
+/** a frame with a hill and a sun in it: a picture */
+export const ImageIcon = () => (
+  <Icon>
+    <rect x="1.75" y="2.25" width="10.5" height="9.5" rx="1" />
+    <path d="m1.75 10 3.25-3.25 2.5 2.5 1.75-1.75 3 3" />
+    <circle cx="9.25" cy="5" r="1" />
+  </Icon>
+);

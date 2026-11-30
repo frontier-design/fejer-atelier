@@ -1,5 +1,5 @@
-// Exporting the canvas. Everything starts from one SVG drawn from what's on the canvas: the lines as
-// lines, and the type as outlines (each glyph's path from the font itself, at the place the browser set
+// Exporting the canvas. Everything starts from one SVG drawn from what's on the canvas: the pictures
+// as blocks, the lines as lines, and the type as outlines (each glyph's path from the font itself, at the place the browser set
 // it, so kerning, letter spacing and line breaks come out exactly as shown). SVG and PDF stay vector;
 // PNG and JPEG are that SVG rasterised at a scale.
 
@@ -58,6 +58,19 @@ function readLines(art: HTMLElement) {
   return out;
 }
 
+/** the pictures (light grey blocks for now), in design px, in the order they're drawn */
+function readImages(art: HTMLElement, f: ReturnType<typeof frame>) {
+  return [...art.querySelectorAll<HTMLElement>('.image-block')].filter(shown).map((el) => {
+    const r = el.getBoundingClientRect();
+    const a = f.toDesign(r.left, r.top);
+    const b = f.toDesign(r.right, r.bottom);
+    // only what's on the page: a picture bleeds off it, it doesn't hang past it
+    const x0 = Math.max(a.x, 0);
+    const y0 = Math.max(a.y, 0);
+    return { x: x0, y: y0, w: Math.min(b.x, f.w) - x0, h: Math.min(b.y, f.h) - y0, fill: getComputedStyle(el).backgroundColor };
+  });
+}
+
 /** a glyph to outline: the character as shown, where its box starts, its baseline, size and weight */
 interface Glyph {
   ch: string;
@@ -106,9 +119,12 @@ export async function canvasSvg(art: HTMLElement) {
   const f = frame(art);
   const lines = readLines(art);
   const glyphs = readGlyphs(art, f);
+  const images = readImages(art, f);
 
   const parts: string[] = [];
   parts.push(`<rect width="${f.w}" height="${f.h}" fill="${PAPER}"/>`);
+  const r = (n: number) => Math.round(n * 100) / 100;
+  for (const i of images) parts.push(`<rect x="${r(i.x)}" y="${r(i.y)}" width="${r(i.w)}" height="${r(i.h)}" fill="${i.fill}"/>`);
   for (const l of lines) {
     if (!(l.opacity > 0)) continue;
     const op = l.opacity < 1 ? ` stroke-opacity="${l.opacity}"` : '';

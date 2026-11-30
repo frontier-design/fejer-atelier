@@ -2,6 +2,8 @@
   position: absolute;
   inset: 0;
   overflow: visible;
+  /* drawn, not touched: clicks go through it to the pictures under it */
+  pointer-events: none;
 }
 
 .logo-line line {
@@ -300,4 +302,168 @@ body.resizing .text-box-handle::after {
 .text-box .editable:not(.is-editing) {
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* ---------------------------------------------------------------- pictures */
+
+/* a layer of its own, under the line and the type */
+.image-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* for now a block of warm stone where a picture will go: a colour of its own, so it never reads as the
+   grid's grey columns */
+.image-block {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  background: #d9d2c5;
+  pointer-events: auto;
+  cursor: move;
+  touch-action: none;
+}
+
+.image-block:hover,
+.image-block.is-selected {
+  outline: calc(1px * var(--inv-scale, 1)) solid rgba(33, 33, 33, 0.45);
+}
+
+/* its edge handles, as the page's own, on the middle of each side */
+.image-handle {
+  position: absolute;
+  touch-action: none;
+}
+
+.image-handle[data-edge='n'],
+.image-handle[data-edge='s'] {
+  left: 0;
+  right: 0;
+  height: calc(12px * var(--inv-scale, 1));
+  cursor: ns-resize;
+}
+
+.image-handle[data-edge='n'] {
+  top: calc(-6px * var(--inv-scale, 1));
+}
+
+.image-handle[data-edge='s'] {
+  bottom: calc(-6px * var(--inv-scale, 1));
+}
+
+.image-handle[data-edge='w'],
+.image-handle[data-edge='e'] {
+  top: 0;
+  bottom: 0;
+  width: calc(12px * var(--inv-scale, 1));
+  cursor: ew-resize;
+}
+
+.image-handle[data-edge='w'] {
+  left: calc(-6px * var(--inv-scale, 1));
+}
+
+.image-handle[data-edge='e'] {
+  right: calc(-6px * var(--inv-scale, 1));
+}
+
+.image-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 24px;
+  border: 1px solid #8a8a8a;
+  background: #fff;
+  transform: translate(-50%, -50%) scale(var(--inv-scale, 1));
+  opacity: 0;
+}
+
+.image-handle[data-edge='n']::after,
+.image-handle[data-edge='s']::after {
+  width: 24px;
+  height: 6px;
+}
+
+/* the corners: square hit areas, over the sides' ends, with a small square handle */
+.image-handle.image-corner {
+  width: calc(14px * var(--inv-scale, 1));
+  height: calc(14px * var(--inv-scale, 1));
+  z-index: 1;
+}
+
+.image-handle[data-edge='nw'] {
+  left: calc(-7px * var(--inv-scale, 1));
+  top: calc(-7px * var(--inv-scale, 1));
+  cursor: nwse-resize;
+}
+
+.image-handle[data-edge='ne'] {
+  right: calc(-7px * var(--inv-scale, 1));
+  top: calc(-7px * var(--inv-scale, 1));
+  cursor: nesw-resize;
+}
+
+.image-handle[data-edge='sw'] {
+  left: calc(-7px * var(--inv-scale, 1));
+  bottom: calc(-7px * var(--inv-scale, 1));
+  cursor: nesw-resize;
+}
+
+.image-handle[data-edge='se'] {
+  right: calc(-7px * var(--inv-scale, 1));
+  bottom: calc(-7px * var(--inv-scale, 1));
+  cursor: nwse-resize;
+}
+
+.image-handle.image-corner::after {
+  width: 8px;
+  height: 8px;
+}
+
+.image-block.is-selected .image-handle::after {
+  opacity: 1;
+}
+
+/* ---------------------------------------------------------------- the right-click menu */
+
+.context-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid rgba(33, 33, 33, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  font-family: var(--font-sans);
+  font-size: 11px;
+}
+
+.context-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--control-h, 24px);
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-menu button:hover,
+.context-menu button:focus-visible {
+  background: rgba(33, 33, 33, 0.08);
+  outline: none;
 }

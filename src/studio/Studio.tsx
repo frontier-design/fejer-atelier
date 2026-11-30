@@ -5,7 +5,7 @@ import { useHistory } from '../hooks/useHistory';
 import { CanvasGrid } from '../logo/CanvasGrid';
 import { LOGO_TEXT, LogoArt, type TextSlot } from '../logo/LogoArt';
 import { MonogramArt } from '../logo/MonogramArt';
-import { SLOTS, type Size, type Slot } from '../logo/layout';
+import { SLOTS, type ImageBlock, type Size, type Slot } from '../logo/layout';
 import type { MonogramLine } from '../logo/monogram';
 import { EyeIcon, GridIcon } from '../panel/icons';
 import { ControlPanel, HistoryButtons, IconToggle, IconToggleRow, PanelSection, ScrubRow, SegmentedRow, SelectRow } from '../panel/ControlPanel';
@@ -58,6 +58,19 @@ function startingBlocks(): Record<Slot, TextSlot> {
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+const isImages = (v: unknown): v is ImageBlock[] =>
+  Array.isArray(v) &&
+  v.every(
+    (i) =>
+      i &&
+      typeof i.id === 'string' &&
+      Number.isInteger(i.col) &&
+      Number.isInteger(i.span) &&
+      typeof i.bleedL === 'boolean' &&
+      typeof i.bleedR === 'boolean' &&
+      typeof i.top === 'number' &&
+      typeof i.bottom === 'number',
+  );
 const isPercent = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 100;
 /** canvas sizes to start from, in design px, each in its usual orientation. Paper at 96 px an inch,
  * as browsers print */
@@ -124,6 +137,8 @@ export function Studio() {
     oneOf(MONOGRAM_LINES),
   );
   const [canvas, setCanvas] = usePersistentState<Size>('fejer-brand.canvas', DEFAULT_CANVAS, isCanvas);
+  // the pictures on the page
+  const [images, setImages] = usePersistentState<ImageBlock[]>('fejer-brand.images', [], isImages);
   // the line's opacity, 0–100 %
   const [lineOpacity, setLineOpacity] = usePersistentState('fejer-brand.line-opacity', 100, isPercent);
   // and whether it's shown at all: hiding it keeps its opacity for when it comes back
@@ -132,17 +147,18 @@ export function Studio() {
   // undo and redo cover the board: which logo, its blocks or line, and the canvas size (not the grid,
   // which is a view of it)
   const apply = useCallback(
-    (d: { logo: Logo; blocks: Record<Slot, TextSlot>; monogramLine: MonogramLine; canvas: Size; lineOpacity: number; lineShown: boolean }) => {
+    (d: { logo: Logo; blocks: Record<Slot, TextSlot>; monogramLine: MonogramLine; canvas: Size; lineOpacity: number; lineShown: boolean; images: ImageBlock[] }) => {
       setLogo(d.logo);
       setBlocks(d.blocks);
       setMonogramLine(d.monogramLine);
       setCanvas(d.canvas);
       setLineOpacity(d.lineOpacity);
       setLineShown(d.lineShown);
+      setImages(d.images);
     },
-    [setLogo, setBlocks, setMonogramLine, setCanvas, setLineOpacity, setLineShown],
+    [setLogo, setBlocks, setMonogramLine, setCanvas, setLineOpacity, setLineShown, setImages],
   );
-  const history = useHistory({ logo, blocks, monogramLine, canvas, lineOpacity, lineShown }, apply);
+  const history = useHistory({ logo, blocks, monogramLine, canvas, lineOpacity, lineShown, images }, apply);
   const { undo, redo } = history;
   const preset = presetOf(canvas);
 
@@ -171,7 +187,7 @@ export function Studio() {
           // the line's opacity reaches the line through a CSS variable, on screen and in the export
           <div style={{ display: 'contents', '--line-opacity': lineShown ? lineOpacity / 100 : 0 } as CSSProperties}>
             {logo === 'wordmark' ? (
-              <LogoArt blocks={blocks} onBlockChange={changeBlock} size={size} />
+              <LogoArt blocks={blocks} onBlockChange={changeBlock} images={images} onImagesChange={setImages} size={size} />
             ) : (
               <MonogramArt line={monogramLine} size={size} />
             )}
