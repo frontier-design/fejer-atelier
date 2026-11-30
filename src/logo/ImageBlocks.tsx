@@ -1,4 +1,5 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import type { EdgeY } from './guides';
 import { pageScale, pointerDrag } from '../canvas/pointerDrag';
 import { UploadIcon } from '../panel/icons';
 import { firstPicture, usePictureUrl } from './imageStore';
@@ -99,7 +100,10 @@ export function resized(size: Size, img: ImageBlock, edge: Edge, d: { x: number;
 interface ImageBlocksProps {
   size: Size;
   images: ImageBlock[];
-  onChange: (id: string, image: ImageBlock) => void;
+  /** a picture changed by a drag; `align` names its sides free to be drawn to a smart guide */
+  onChange: (id: string, image: ImageBlock, align?: EdgeY[]) => void;
+  /** a drag let go: the guides go */
+  onDragEnd: () => void;
   selected: string | null;
   onSelect: (id: string) => void;
   /** a picture chosen, pasted or dropped for a block */
@@ -109,7 +113,7 @@ interface ImageBlocksProps {
 }
 
 /** the pictures on the page: press one to select it, drag it to move it */
-export function ImageBlocks({ size, images, onChange, selected, onSelect, onPicture, onDuplicate }: ImageBlocksProps) {
+export function ImageBlocks({ size, images, onChange, onDragEnd, selected, onSelect, onPicture, onDuplicate }: ImageBlocksProps) {
   return (
     <>
       {images.map((img, i) => (
@@ -121,7 +125,8 @@ export function ImageBlocks({ size, images, onChange, selected, onSelect, onPict
           shade={SHADES[i % SHADES.length]}
           selected={selected === img.id}
           onSelect={() => onSelect(img.id)}
-          onChange={(id, next) => onChange(id, next)}
+          onChange={(id, next) => onChange(id, next, ['top', 'middle', 'bottom'])}
+          onDragEnd={onDragEnd}
           onPicture={(file) => onPicture(img.id, file)}
           onDuplicate={() => onDuplicate(img)}
         />
@@ -154,6 +159,7 @@ function Picture({
   selected,
   onSelect,
   onChange,
+  onDragEnd,
   onPicture,
   onDuplicate,
 }: {
@@ -164,6 +170,7 @@ function Picture({
   selected: boolean;
   onSelect: () => void;
   onChange: (id: string, next: ImageBlock) => void;
+  onDragEnd: () => void;
   onPicture: (file: File) => void;
   onDuplicate: () => string;
 }) {
@@ -192,6 +199,7 @@ function Picture({
           3,
           (didMove) => {
             dragged.current = didMove;
+            onDragEnd();
           },
         );
       }}
@@ -243,12 +251,15 @@ export function ImageHandles({
   image,
   others = [],
   onChange,
+  onDragEnd,
 }: {
   size: Size;
   image: ImageBlock;
   /** the other pictures, for its top and bottom to sit flush on */
   others?: ImageBlock[];
-  onChange: (image: ImageBlock) => void;
+  /** resized; `align` names the side being dragged up or down, free to be drawn to a smart guide */
+  onChange: (image: ImageBlock, align: EdgeY[]) => void;
+  onDragEnd?: () => void;
 }) {
   const r = imageRect(size, image);
   const at = {
@@ -273,7 +284,14 @@ export function ImageHandles({
           data-edge={edge}
           role="separator"
           aria-label={edge.length === 2 ? 'Picture size' : edge === 'n' || edge === 's' ? 'Picture height' : 'Picture width'}
-          onPointerDown={(down) => drag(down, (d) => onChange(resized(size, image, edge, d, others)))}
+          onPointerDown={(down) =>
+            drag(
+              down,
+              (d) => onChange(resized(size, image, edge, d, others), edge.includes('n') ? ['top'] : edge.includes('s') ? ['bottom'] : []),
+              0,
+              () => onDragEnd?.(),
+            )
+          }
         />
       ))}
     </div>

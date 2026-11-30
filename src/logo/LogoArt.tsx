@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AddBlock, BoxPanel, FramePanel, ImagePanel } from './BoxControls';
 import { ContextMenu } from './ContextMenu';
+import { alignY, guidesFor, type EdgeY, type Guide } from './guides';
 import { pageScale, pointerDrag } from '../canvas/pointerDrag';
 import { choosePicture, ImageBlocks, ImageHandles, moved } from './ImageBlocks';
 import { firstPicture, putPicture } from './imageStore';
@@ -114,6 +115,8 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
   const [frameOn, setFrameOn] = useState(false);
   const [menu, setMenu] = useState<{ screen: { x: number; y: number }; page: { x: number; y: number } } | null>(null);
   const layerRef = useRef<HTMLDivElement>(null);
+  // the smart guides shown while something's dragged
+  const [guides, setGuides] = useState<Guide[]>([]);
   const g = grid(size);
 
   // ---- text, at the line's ends and free
@@ -142,6 +145,36 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
   const at = layoutLogo(size, ins, taken, frameRect);
   // and the line breaks around anything it would still cross
   const segments = lineSegments(at.line, taken);
+
+  // ---- smart guides: everything on the page but what's moving, to line it up with
+  const targets = (skip: string) => [
+    ...images.filter((i) => i.id !== skip).map((i) => imageRect(size, i)),
+    ...texts
+      .filter((t) => t.id !== skip)
+      .map((t) => {
+        const p = textPlace(size, t);
+        return { x: p.x, y: p.y, w: sizes[t.id]?.w ?? 0, h: sizes[t.id]?.h ?? 0 };
+      }),
+    ...shownSlots
+      .filter((s) => s !== skip && at.boxes[s])
+      .map((s) => ({ x: at.boxes[s]!.x, y: at.boxes[s]!.y, w: sizes[s]?.w ?? 0, h: sizes[s]?.h ?? 0 })),
+  ];
+  /** how near (design px) a side must come to a guide to be drawn to it: 6 px on screen */
+  const pull = () => 6 / pageScale(layerRef.current ?? document.body);
+  /** a picture changed by a drag, its free sides drawn to the nearest guide, and the guides it makes */
+  const guidedImage = (id: string, next: ImageBlock, align: EdgeY[] = []) => {
+    const others = targets(id);
+    const dy = align.length ? alignY(imageRect(size, next), others, size, align, pull()) : 0;
+    let out = next;
+    if (dy !== 0) {
+      const moveBoth = align.includes('top') && align.includes('bottom');
+      const top = align.includes('top') || moveBoth ? next.top + dy : next.top;
+      const bottom = align.includes('bottom') || moveBoth ? next.bottom + dy : next.bottom;
+      if (top >= 0 && bottom <= size.h && bottom - top >= 10) out = { ...next, top, bottom };
+    }
+    setGuides(guidesFor(imageRect(size, out), others, size));
+    changeImage(id, out);
+  };
 
   const picked = selected.filter((k) => keys.includes(k));
   const primary = picked[0] ?? null;
@@ -357,12 +390,22 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
             onTextsChange((ts) => [...ts, dup]);
             setSelected([id]);
           }
+          const w = sizes[k]?.w ?? 0;
+          const h = sizes[k]?.h ?? 0;
           return (d) => {
             const pitch = g.col + 10;
             const col = Math.min(Math.max(Math.round((from.x + d.x - 20) / pitch) + 1, 1), g.n);
-            onTextsChange((ts) => ts.map((x) => (x.id === id ? { ...x, col, top: snapY(size, from.y + d.y) } : x)));
+            // its top, middle or bottom drawn to the nearest guide, else held at the margins
+            const others = targets(id).concat(id === k ? [] : [{ x: from.x, y: from.y, w, h }]);
+            let top = from.y + d.y;
+            const r = { x: g.left(col), y: top, w, h };
+            const dy = alignY(r, others, size, ['top', 'middle', 'bottom'], pull());
+            top = dy !== 0 ? top + dy : snapY(size, top);
+            setGuides(guidesFor({ ...r, y: top }, others, size));
+            onTextsChange((ts) => ts.map((x) => (x.id === id ? { ...x, col, top: Math.round(top) } : x)));
           };
         }}
+        onDragEnd={() => setGuides([])}
       />
     );
   };
@@ -377,7 +420,8 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
           images={images}
           selected={image?.id ?? null}
           onSelect={pickImage}
-          onChange={changeImage}
+          onChange={guidedImage}
+          onDragEnd={() => setGuides([])}
           onPicture={fillImage}
           onDuplicate={(img) => {
             const id = crypto.randomUUID();
@@ -434,7 +478,8 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
           size={size}
           image={image}
           others={images.filter((i) => i.id !== image.id)}
-          onChange={(next) => changeImage(image.id, next)}
+          onChange={(next, align) => guidedImage(image.id, next, align)}
+          onDragEnd={() => setGuides([])}
         />
       )}
       {image && (
@@ -446,6 +491,14 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
           onClear={() => changeImage(image.id, { ...image, src: undefined })}
           onRemove={() => removeImage(image.id)}
         />
+      )}
+      {/* the smart guides, while something's dragged */}
+      {guides.length > 0 && (
+        <svg className="smart-guides" width={size.w} height={size.h} aria-hidden="true">
+          {guides.map((gd, i) => (
+            <line key={i} x1={gd.x1} y1={gd.y1} x2={gd.x2} y2={gd.y2} />
+          ))}
+        </svg>
       )}
       {/* the line's frame, picked: its outline and handles, and a panel to put it back */}
       {frameOn && (

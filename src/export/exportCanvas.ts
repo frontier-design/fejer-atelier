@@ -50,7 +50,7 @@ function readLines(art: HTMLElement) {
   const out: { x1: number; y1: number; x2: number; y2: number; stroke: string; width: number; opacity: number }[] = [];
   for (const line of art.querySelectorAll<SVGLineElement>('svg line')) {
     const svg = line.ownerSVGElement;
-    if (!svg || !shown(svg) || svg.closest('.canvas-grid') || line.classList.contains('line-hit')) continue;
+    if (!svg || !shown(svg) || svg.closest('.canvas-grid, .smart-guides') || line.classList.contains('line-hit')) continue;
     const cs = getComputedStyle(line);
     const n = (a: string) => parseFloat(line.getAttribute(a) ?? '0');
     out.push({ x1: n('x1'), y1: n('y1'), x2: n('x2'), y2: n('y2'), stroke: cs.stroke, width: parseFloat(cs.strokeWidth) || 1, opacity: parseFloat(cs.strokeOpacity) });

@@ -36,12 +36,14 @@ interface TextBoxProps {
   /** a drag on the block starting (with Option: `copy`): what follows the pointer, in design px since
    * the press, or nothing if it doesn't move (a block at a line end, dragged without Option) */
   onDragStart?: (copy: boolean) => ((d: { x: number; y: number }) => void) | null;
+  /** a drag let go */
+  onDragEnd?: () => void;
 }
 
 /** a text box on the canvas: click to select it, double-click to edit. It fits its text until a side's
  * handle is dragged (there's one each side), which sets its width in columns; double-clicking a handle
  * fits it again */
-export function TextBox({ box, text, textStyle, hyphens, textSize, onText, onEdge, onSize, width, maxWidth, selected, onSelect, onFit, editNow, slot, primary, onDragStart }: TextBoxProps) {
+export function TextBox({ box, text, textStyle, hyphens, textSize, onText, onEdge, onSize, width, maxWidth, selected, onSelect, onFit, editNow, slot, primary, onDragStart, onDragEnd }: TextBoxProps) {
   const [ref, size] = useElementSize<HTMLParagraphElement>();
   useEffect(() => onSize(size), [size, onSize]);
 
@@ -77,6 +79,7 @@ export function TextBox({ box, text, textStyle, hyphens, textSize, onText, onEdg
             if (follow === undefined) follow = onDragStart(copy);
             follow?.({ x: d.x / scale, y: d.y / scale });
           },
+          onEnd: () => onDragEnd?.(),
         });
       }}
       // and Shift doesn't stretch a text highlight across the page
