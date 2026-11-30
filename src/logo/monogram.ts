@@ -100,3 +100,18 @@ export function layoutMonogram(stretch: number, canvas: Size, f: Size, a: Size):
     a: clearOf(from, to, lerpPoint(p.a, q.a, stretch), a, -1),
   };
 }
+
+/** one of the monogram's letters, as the studio keeps it: what it says, its style and its size */
+export interface MonogramLetter {
+  text: string;
+  style?: 'statement' | 'body';
+  size?: number;
+  hyphens?: boolean;
+}
+
+export type MonogramLetterKey = 'f' | 'a';
+
+export const DEFAULT_LETTERS: Record<MonogramLetterKey, MonogramLetter> = {
+  f: { text: 'F', style: 'statement', size: 17 },
+  a: { text: 'A', style: 'statement', size: 17 },
+};

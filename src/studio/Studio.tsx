@@ -6,7 +6,7 @@ import { CanvasGrid } from '../logo/CanvasGrid';
 import { LOGO_TEXT, LogoArt, type TextSlot } from '../logo/LogoArt';
 import { MonogramArt } from '../logo/MonogramArt';
 import { SLOTS, type FreeText, type ImageBlock, type Size, type Slot } from '../logo/layout';
-import type { MonogramLine } from '../logo/monogram';
+import { DEFAULT_LETTERS, type MonogramLetter, type MonogramLetterKey, type MonogramLine } from '../logo/monogram';
 import { EyeIcon, GridIcon } from '../panel/icons';
 import { ControlPanel, HistoryButtons, IconToggle, IconToggleRow, PanelSection, ScrubRow, SegmentedRow, SelectRow } from '../panel/ControlPanel';
 import { ExportRows } from '../panel/ExportRow';
@@ -93,6 +93,10 @@ const isTexts = (v: unknown): v is FreeText[] =>
       typeof t.text === 'string' &&
       (t.cols === null || Number.isInteger(t.cols)),
   );
+const isLetters = (v: unknown): v is Record<MonogramLetterKey, MonogramLetter> =>
+  typeof v === 'object' &&
+  v !== null &&
+  (['f', 'a'] as const).every((k) => typeof (v as Record<string, MonogramLetter>)[k]?.text === 'string');
 const isPercent = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 100;
 /** canvas sizes to start from, in design px, each in its usual orientation. Paper at 96 px an inch,
  * as browsers print */
@@ -164,6 +168,10 @@ export function Studio() {
   // text placed freely on the page, and the frame the line's layout keeps to (null: the whole page)
   const [texts, setTexts] = usePersistentState<FreeText[]>('fejer-brand.texts.free', [], isTexts);
   const [frame, setFrame] = usePersistentState<ImageBlock | null>('fejer-brand.line-frame', null, isFrame);
+  // the F/A monogram's letters: what each says, its style and size
+  const [letters, setLetters] = usePersistentState('fejer-brand.monogram-letters', DEFAULT_LETTERS, isLetters);
+  const changeLetter = (k: MonogramLetterKey, change: Partial<MonogramLetter>) =>
+    setLetters((ls) => ({ ...ls, [k]: { ...ls[k], ...change } }));
   // the line's opacity, 0–100 %
   const [lineOpacity, setLineOpacity] = usePersistentState('fejer-brand.line-opacity', 100, isPercent);
   // and whether it's shown at all: hiding it keeps its opacity for when it comes back
@@ -172,7 +180,7 @@ export function Studio() {
   // undo and redo cover the board: which logo, its blocks or line, and the canvas size (not the grid,
   // which is a view of it)
   const apply = useCallback(
-    (d: { logo: Logo; blocks: Record<Slot, TextSlot>; monogramLine: MonogramLine; canvas: Size; lineOpacity: number; lineShown: boolean; images: ImageBlock[]; texts: FreeText[]; frame: ImageBlock | null }) => {
+    (d: { logo: Logo; blocks: Record<Slot, TextSlot>; monogramLine: MonogramLine; canvas: Size; lineOpacity: number; lineShown: boolean; images: ImageBlock[]; texts: FreeText[]; frame: ImageBlock | null; letters: Record<MonogramLetterKey, MonogramLetter> }) => {
       setLogo(d.logo);
       setBlocks(d.blocks);
       setMonogramLine(d.monogramLine);
@@ -182,10 +190,11 @@ export function Studio() {
       setImages(d.images);
       setTexts(d.texts);
       setFrame(d.frame);
+      setLetters(d.letters);
     },
-    [setLogo, setBlocks, setMonogramLine, setCanvas, setLineOpacity, setLineShown, setImages, setTexts, setFrame],
+    [setLogo, setBlocks, setMonogramLine, setCanvas, setLineOpacity, setLineShown, setImages, setTexts, setFrame, setLetters],
   );
-  const history = useHistory({ logo, blocks, monogramLine, canvas, lineOpacity, lineShown, images, texts, frame }, apply);
+  const history = useHistory({ logo, blocks, monogramLine, canvas, lineOpacity, lineShown, images, texts, frame, letters }, apply);
   const { undo, redo } = history;
   const preset = presetOf(canvas);
 
@@ -226,7 +235,7 @@ export function Studio() {
                 size={size}
               />
             ) : (
-              <MonogramArt line={monogramLine} size={size} />
+              <MonogramArt line={monogramLine} size={size} letters={letters} onLetterChange={changeLetter} />
             )}
             {gridShown && <CanvasGrid width={size.w} />}
           </div>

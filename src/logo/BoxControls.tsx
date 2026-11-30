@@ -27,6 +27,7 @@ export function BoxPanel({
   cols,
   onAuto,
   onRemove,
+  above,
   textStyle,
   onTextStyle,
   textSize,
@@ -45,7 +46,10 @@ export function BoxPanel({
   /** its width in columns, or null while it fits its text (or with more than one) */
   cols: number | null;
   onAuto: () => void;
-  onRemove: () => void;
+  /** none: the blocks can't be removed (the monogram's letters), and the bin isn't shown */
+  onRemove?: () => void;
+  /** the panel sits over the block, not under it (one at the bottom of the page) */
+  above?: boolean;
   /** null when the blocks' styles differ */
   textStyle: TextStyle | null;
   onTextStyle: (style: TextStyle) => void;
@@ -83,7 +87,7 @@ export function BoxPanel({
       } else {
         x = keepX(r.left);
         // over the block at the line's foot (it sits on the bottom), under any other
-        y = slot === 'foot' ? r.top - PANEL_GAP - panel.offsetHeight : r.bottom + PANEL_GAP;
+        y = (above ?? slot === 'foot') ? r.top - PANEL_GAP - panel.offsetHeight : r.bottom + PANEL_GAP;
       }
       panel.style.transform = `translate(${x}px, ${y}px)`;
 
@@ -154,9 +158,11 @@ export function BoxPanel({
           <FitIcon />
         </button>
       )}
-      <button type="button" className="box-panel-icon" onClick={onRemove} aria-label="Remove" title="Remove (Delete)">
-        <TrashIcon />
-      </button>
+      {onRemove && (
+        <button type="button" className="box-panel-icon" onClick={onRemove} aria-label="Remove" title="Remove (Delete)">
+          <TrashIcon />
+        </button>
+      )}
     </div>
     </>,
     document.body,

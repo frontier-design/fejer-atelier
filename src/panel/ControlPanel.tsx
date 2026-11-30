@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { pointerDrag } from '../canvas/pointerDrag';
 import { usePersistentState } from '../hooks/usePersistentState';
 import type { Point } from '../logo/layout';
 import { HistoryIcon } from './icons';
@@ -37,21 +38,12 @@ export function ControlPanel({ children, header }: { children: ReactNode; header
   const startDrag = (down: ReactPointerEvent<HTMLDivElement>) => {
     if (down.button !== 0 || (down.target as Element).closest('button, input, select, .scrub')) return;
     const el = down.currentTarget;
-    el.setPointerCapture(down.pointerId);
+    const from = pos;
     el.classList.add('is-dragging');
-    document.body.classList.add('resizing');
-    const grab = { x: down.clientX - pos.x, y: down.clientY - pos.y };
-    const move = (e: PointerEvent) => setPos(keepInside({ x: e.clientX - grab.x, y: e.clientY - grab.y }));
-    const up = () => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', up);
-      el.classList.remove('is-dragging');
-      document.body.classList.remove('resizing');
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
+    pointerDrag(down, {
+      onMove: (d) => setPos(keepInside({ x: from.x + d.x, y: from.y + d.y })),
+      onEnd: () => el.classList.remove('is-dragging'),
+    });
   };
 
   return (

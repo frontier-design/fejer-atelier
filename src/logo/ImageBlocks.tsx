@@ -1,4 +1,5 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { pageScale, pointerDrag } from '../canvas/pointerDrag';
 import { UploadIcon } from '../panel/icons';
 import { firstPicture, usePictureUrl } from './imageStore';
 import { GRID, grid, imageRect, leftStops, nearestStop, rightStops, snapY, type ImageBlock, type Size } from './layout';
@@ -14,38 +15,16 @@ const SHADES = ['#d9d2c5', '#cbc3b4', '#e2dcd1', '#c2b9a8', '#d3cbbd'];
 /** the smallest a picture gets, top to bottom, design px */
 const MIN_H = 10;
 
-/** the pointer in the page's design px: the page is scaled to fit the window */
-function designPointer(el: Element) {
-  const art = el.closest('.art') as HTMLElement;
-  return (e: { clientX: number; clientY: number }) => {
-    const r = art.getBoundingClientRect();
-    const s = r.width / art.offsetWidth || 1;
-    return { x: (e.clientX - r.left) / s, y: (e.clientY - r.top) / s };
-  };
-}
-
-/** drag with the pointer: `move` gets how far it's gone since the press, in design px */
-function drag(down: ReactPointerEvent<HTMLElement>, move: (d: { x: number; y: number }) => void) {
+/** follow a drag in the page's design px (the page is drawn scaled to fit the window) */
+function drag(
+  down: ReactPointerEvent<HTMLElement>,
+  move: (d: { x: number; y: number }) => void,
+  threshold = 0,
+  onEnd?: (moved: boolean) => void,
+) {
   if (down.button !== 0) return;
-  down.preventDefault();
-  const el = down.currentTarget;
-  el.setPointerCapture(down.pointerId);
-  document.body.classList.add('resizing');
-  const toDesign = designPointer(el);
-  const p0 = toDesign(down);
-  const onMove = (e: PointerEvent) => {
-    const p = toDesign(e);
-    move({ x: p.x - p0.x, y: p.y - p0.y });
-  };
-  const up = () => {
-    el.removeEventListener('pointermove', onMove);
-    el.removeEventListener('pointerup', up);
-    el.removeEventListener('pointercancel', up);
-    document.body.classList.remove('resizing');
-  };
-  el.addEventListener('pointermove', onMove);
-  el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', up);
+  const scale = pageScale(down.currentTarget);
+  pointerDrag(down, { threshold, onEnd, onMove: (d) => move({ x: d.x / scale, y: d.y / scale }) });
 }
 
 /** a top and bottom moved together, held at a margin, the page's edge or another picture's edge when
@@ -125,10 +104,12 @@ interface ImageBlocksProps {
   onSelect: (id: string) => void;
   /** a picture chosen, pasted or dropped for a block */
   onPicture: (id: string, file: File) => void;
+  /** Option-drag: a copy of the picture, to drag instead; returns the copy's id */
+  onDuplicate: (img: ImageBlock) => string;
 }
 
 /** the pictures on the page: press one to select it, drag it to move it */
-export function ImageBlocks({ size, images, onChange, selected, onSelect, onPicture }: ImageBlocksProps) {
+export function ImageBlocks({ size, images, onChange, selected, onSelect, onPicture, onDuplicate }: ImageBlocksProps) {
   return (
     <>
       {images.map((img, i) => (
@@ -140,8 +121,9 @@ export function ImageBlocks({ size, images, onChange, selected, onSelect, onPict
           shade={SHADES[i % SHADES.length]}
           selected={selected === img.id}
           onSelect={() => onSelect(img.id)}
-          onChange={(next) => onChange(img.id, next)}
+          onChange={(id, next) => onChange(id, next)}
           onPicture={(file) => onPicture(img.id, file)}
+          onDuplicate={() => onDuplicate(img)}
         />
       ))}
     </>
@@ -173,6 +155,7 @@ function Picture({
   onSelect,
   onChange,
   onPicture,
+  onDuplicate,
 }: {
   size: Size;
   img: ImageBlock;
@@ -180,21 +163,37 @@ function Picture({
   shade: string;
   selected: boolean;
   onSelect: () => void;
-  onChange: (next: ImageBlock) => void;
+  onChange: (id: string, next: ImageBlock) => void;
   onPicture: (file: File) => void;
+  onDuplicate: () => string;
 }) {
   const r = imageRect(size, img);
   const url = usePictureUrl(img.src);
   const dragDepth = useRef(0);
+  // a press on the Add picture button that turned into a drag isn't a click on it
+  const dragged = useRef(false);
   return (
     <div
       className={`image-block${selected ? ' is-selected' : ''}${url ? ' has-picture' : ''}`}
       data-image={img.id}
       style={{ transform: `translate(${r.x}px, ${r.y}px)`, width: r.w, height: r.h, background: shade }}
       onPointerDown={(down) => {
-        if ((down.target as Element).closest('.image-upload')) return;
+        // anywhere on it, the Add picture button included, a press selects it and a drag moves it
         onSelect();
-        drag(down, (d) => onChange(moved(size, img, d, others)));
+        // with Option, the drag leaves the picture where it is and moves a copy, made once it moves
+        const copy = down.altKey;
+        let target: string | null = copy ? null : img.id;
+        drag(
+          down,
+          (d) => {
+            if (target === null) target = onDuplicate();
+            onChange(target, { ...moved(size, img, d, copy ? [...others, img] : others), id: target });
+          },
+          3,
+          (didMove) => {
+            dragged.current = didMove;
+          },
+        );
       }}
       onDragEnter={(e) => {
         dragDepth.current++;
@@ -218,6 +217,10 @@ function Picture({
           type="button"
           className="image-upload"
           onClick={() => {
+            if (dragged.current) {
+              dragged.current = false;
+              return;
+            }
             onSelect();
             choosePicture(onPicture);
           }}

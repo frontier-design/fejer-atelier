@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AddBlock, BoxPanel, FramePanel, ImagePanel } from './BoxControls';
 import { ContextMenu } from './ContextMenu';
+import { pageScale, pointerDrag } from '../canvas/pointerDrag';
 import { choosePicture, ImageBlocks, ImageHandles, moved } from './ImageBlocks';
 import { firstPicture, putPicture } from './imageStore';
 import { ImageIcon, TextIcon } from '../panel/icons';
@@ -332,16 +333,36 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
         onSelect={(add) => select(k, add)}
         onFit={() => changeText(k, { cols: null })}
         editNow={fresh === k}
-        // a free block moves: its left side to the nearest column, its top free, held at the margins
-        onMove={
-          free
-            ? (d) => {
-                const pitch = g.col + 10;
-                const col = Math.min(Math.max(Math.round((place!.x + d.x - 20) / pitch) + 1, 1), g.n);
-                onTextsChange((ts) => ts.map((x) => (x.id === k ? { ...x, col, top: snapY(size, place!.y + d.y) } : x)));
-              }
-            : undefined
-        }
+        // dragged: a free block moves (its left side to the nearest column, its top free, held at the
+        // margins); with Option, a copy of it moves instead, and a block at a line end, which can't
+        // move, gives a free copy of itself to drag
+        onDragStart={(copy) => {
+          if (!free && !copy) return null;
+          const from = free ? place! : { x: box?.x ?? 0, y: box?.y ?? 0 };
+          let id = k;
+          if (copy) {
+            id = crypto.randomUUID();
+            const pitch = g.col + 10;
+            const col = Math.min(Math.max(Math.round((from.x - 20) / pitch) + 1, 1), g.n);
+            const dup: FreeText = {
+              id,
+              col,
+              top: from.y,
+              text: t.text,
+              style: t.style,
+              size: t.size,
+              cols: t.cols,
+              hyphens: t.hyphens,
+            };
+            onTextsChange((ts) => [...ts, dup]);
+            setSelected([id]);
+          }
+          return (d) => {
+            const pitch = g.col + 10;
+            const col = Math.min(Math.max(Math.round((from.x + d.x - 20) / pitch) + 1, 1), g.n);
+            onTextsChange((ts) => ts.map((x) => (x.id === id ? { ...x, col, top: snapY(size, from.y + d.y) } : x)));
+          };
+        }}
       />
     );
   };
@@ -358,6 +379,12 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
           onSelect={pickImage}
           onChange={changeImage}
           onPicture={fillImage}
+          onDuplicate={(img) => {
+            const id = crypto.randomUUID();
+            onImagesChange((is) => [...is, { ...img, id }]);
+            pickImage(id);
+            return id;
+          }}
         />
       </div>
       <svg className="logo-line" width={size.w} height={size.h} aria-hidden="true">
@@ -377,18 +404,8 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
             setSelected([]);
             setPickedImage(null);
             const from = lineFrame;
-            const art = (down.currentTarget as Element).closest('.art') as HTMLElement;
-            const scale = art.getBoundingClientRect().width / art.offsetWidth || 1;
-            const x0 = down.clientX;
-            const y0 = down.clientY;
-            const move = (m: PointerEvent) =>
-              onFrameChange(moved(size, from, { x: (m.clientX - x0) / scale, y: (m.clientY - y0) / scale }));
-            const up = () => {
-              window.removeEventListener('pointermove', move);
-              window.removeEventListener('pointerup', up);
-            };
-            window.addEventListener('pointermove', move);
-            window.addEventListener('pointerup', up);
+            const scale = pageScale(down.currentTarget as Element);
+            pointerDrag(down, { threshold: 3, onMove: (d) => onFrameChange(moved(size, from, { x: d.x / scale, y: d.y / scale })) });
           }}
         />
       </svg>
@@ -448,6 +465,15 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
           onClose={() => setMenu(null)}
           items={[
             {
+              label: 'Image',
+              icon: <ImageIcon />,
+              onSelect: () => {
+                const img = newImage(size, menu.page, crypto.randomUUID());
+                onImagesChange((is) => [...is, img]);
+                pickImage(img.id);
+              },
+            },
+            {
               label: 'Text',
               icon: <TextIcon />,
               onSelect: () => {
@@ -457,15 +483,6 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
                 setPickedImage(null);
                 setFrameOn(false);
                 setFresh(t.id);
-              },
-            },
-            {
-              label: 'Image',
-              icon: <ImageIcon />,
-              onSelect: () => {
-                const img = newImage(size, menu.page, crypto.randomUUID());
-                onImagesChange((is) => [...is, img]);
-                pickImage(img.id);
               },
             },
           ]}

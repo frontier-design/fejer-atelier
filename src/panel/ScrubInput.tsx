@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { pointerDrag } from '../canvas/pointerDrag';
 import './ScrubInput.css';
 
 interface ScrubInputProps {
@@ -29,35 +30,23 @@ export function ScrubInput({ label, value, onChange, min, max, unit, mixed = fal
     // typing already: leave the pointer to the text
     if (down.button !== 0 || document.activeElement === inputRef.current) return;
     down.preventDefault();
-    const el = down.currentTarget;
-    el.setPointerCapture(down.pointerId);
     const start = value;
-    let moved = false;
-    const move = (e: PointerEvent) => {
-      const dx = e.clientX - down.clientX;
-      if (!moved && Math.abs(dx) < 3) return;
-      if (!moved) {
-        moved = true;
+    pointerDrag(down, {
+      threshold: 3,
+      bodyClass: 'scrubbing',
+      onMove: (d, e) => {
         setScrubbing(true);
-        document.body.classList.add('scrubbing');
-      }
-      set(start + dx * (e.shiftKey ? 10 : 1));
-    };
-    const up = () => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', up);
-      setScrubbing(false);
-      document.body.classList.remove('scrubbing');
-      // a click, not a drag: type a value
-      if (!moved) {
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      }
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
+        set(start + d.x * (e.shiftKey ? 10 : 1));
+      },
+      onEnd: (moved) => {
+        setScrubbing(false);
+        // a click, not a drag: type a value
+        if (!moved) {
+          inputRef.current?.focus();
+          inputRef.current?.select();
+        }
+      },
+    });
   };
 
   const commit = () => {

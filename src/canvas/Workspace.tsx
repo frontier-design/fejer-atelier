@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useElementSize } from '../hooks/useElementSize';
+import { pointerDrag } from './pointerDrag';
 import type { Size } from '../logo/layout';
 import './Workspace.css';
 
@@ -39,36 +40,28 @@ export function Workspace({ canvas, onCanvasChange, children }: WorkspaceProps) 
 
   const startResize = (edge: Edge) => (down: ReactPointerEvent<HTMLDivElement>) => {
     if (down.button !== 0) return;
-    const handle = down.currentTarget;
-    handle.setPointerCapture(down.pointerId);
-    document.body.classList.add('resizing');
-    const start = { x: down.clientX, y: down.clientY, size: canvas, scale };
+    down.preventDefault();
+    const start = { size: canvas, scale };
     const maxW = Math.min(CANVAS_MAX, (area.w - DRAG_MARGIN * 2) / scale);
     const maxH = Math.min(CANVAS_MAX, (area.h - DRAG_MARGIN * 2) / scale);
     let next = start.size;
-
-    const move = (e: PointerEvent) => {
-      // the canvas stays centred, so an edge moves half of what the canvas grows
-      const dx = ((e.clientX - start.x) * 2) / scale;
-      const dy = ((e.clientY - start.y) * 2) / scale;
-      next = {
-        w: edge === 'e' ? start.size.w + dx : edge === 'w' ? start.size.w - dx : start.size.w,
-        h: edge === 's' ? start.size.h + dy : edge === 'n' ? start.size.h - dy : start.size.h,
-      };
-      next = { w: clamp(next.w, CANVAS_MIN, Math.max(maxW, CANVAS_MIN)), h: clamp(next.h, CANVAS_MIN, Math.max(maxH, CANVAS_MIN)) };
-      setLive({ size: next, scale: start.scale });
-    };
-    const up = () => {
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', up);
-      handle.removeEventListener('pointercancel', up);
-      document.body.classList.remove('resizing');
-      setLive(null);
-      onCanvasChange({ w: Math.round(next.w), h: Math.round(next.h) });
-    };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', up);
-    handle.addEventListener('pointercancel', up);
+    pointerDrag(down, {
+      onMove: (d) => {
+        // the canvas stays centred, so an edge moves half of what the canvas grows
+        const dx = (d.x * 2) / scale;
+        const dy = (d.y * 2) / scale;
+        next = {
+          w: edge === 'e' ? start.size.w + dx : edge === 'w' ? start.size.w - dx : start.size.w,
+          h: edge === 's' ? start.size.h + dy : edge === 'n' ? start.size.h - dy : start.size.h,
+        };
+        next = { w: clamp(next.w, CANVAS_MIN, Math.max(maxW, CANVAS_MIN)), h: clamp(next.h, CANVAS_MIN, Math.max(maxH, CANVAS_MIN)) };
+        setLive({ size: next, scale: start.scale });
+      },
+      onEnd: (moved) => {
+        setLive(null);
+        if (moved) onCanvasChange({ w: Math.round(next.w), h: Math.round(next.h) });
+      },
+    });
   };
 
   return (
