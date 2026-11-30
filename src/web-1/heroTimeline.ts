@@ -3,10 +3,9 @@
 // The stage stays pinned for all of it, and lets go of the screen only when it's done.
 //
 // One picture frame, and every move is a single step:
-//   1. The frame grows out of the screen's bottom-left corner into a band across its foot (the
-//      door, edge to edge, the bottom 42%), and holds there a moment; then it grows on to cover the
-//      screen. The hero type stays where it is throughout: the picture comes in behind it, and the
-//      type (and its line) turns white where it's in front of it.
+//   1. The frame grows out of the screen's bottom-left corner to cover the screen (the door). The
+//      hero type stays where it is: the picture comes in behind it, and the type (and its line)
+//      turns white where it's in front of it.
 //   2. The hero type fades out. Its line doesn't: it stays in sight the whole way, white over the
 //      picture as the type is, ink off it.
 //   3. The frame scales straight down into the top-right corner, where the trees sit (4 columns,
@@ -30,11 +29,6 @@ export const SCREENS = 6.6;
  * snaps to (see snap.ts) */
 export const FULL_AT = 2;
 
-/** the band: the frame across the foot of the screen, its top at Figma's 484 of 832; reached at
- * BAND_AT screens and held until BAND_HOLD */
-export const BAND_SHARE = 484 / 832;
-const BAND_AT = 1;
-const BAND_HOLD = 1.25;
 
 /** where the hero type has faded out (the nav in it with it): the menu takes over from there */
 export const HERO_GONE = 2.4;
@@ -123,20 +117,16 @@ export function heroFrame(progress: number, W: number, H: number, grid: Grid, m:
   const t = progress;
   const column = (W - 2 * margin - (columns - 1) * gutter) / columns;
 
-  // the frame: from the screen's bottom-left corner, to a band across its foot, to the whole screen,
+  // the frame: from the screen's bottom-left corner, to the whole screen,
   // to the trees' place top-right — the last 4 columns and the margin, flush to the top and right
   // edges (Figma 860, 0, 420 × 365; wider on phones)
   const corner: Rect = { x: 0, y: H, w: 0, h: 0 };
-  const bandTop = H * BAND_SHARE;
-  const band: Rect = { x: 0, y: bandTop, w: W, h: H - bandTop };
   const full: Rect = { x: 0, y: 0, w: W, h: H };
   const treesX = W < NARROW ? W * 0.4 : margin + (columns - 4) * (column + gutter);
   const treesBox: Rect = { x: treesX, y: 0, w: W - treesX, h: (W - treesX) * (365 / 420) };
   const frame = rectTrack(
     [
       [at(0), corner],
-      [at(BAND_AT), band],
-      [at(BAND_HOLD), band],
       [at(FULL_AT), full],
       [at(3.6), treesBox],
     ],
