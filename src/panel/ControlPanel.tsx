@@ -66,7 +66,8 @@ export function ControlPanel({ children, header }: { children: ReactNode; header
 
 interface SegmentedRowProps<T extends string> {
   label: string;
-  options: readonly (readonly [T, string])[];
+  /** each choice: its value, what it shows (words or an icon), and for an icon, its name */
+  options: readonly (readonly [T, ReactNode] | readonly [T, ReactNode, string])[];
   value: T;
   onChange: (value: T) => void;
 }
@@ -80,16 +81,18 @@ export function SegmentedRow<T extends string>({ label, options, value, onChange
         {label}
       </span>
       <div className="cp-segs" role="radiogroup" aria-labelledby={id}>
-        {options.map(([v, text]) => (
+        {options.map(([v, shown, name]) => (
           <button
             key={v}
             type="button"
             role="radio"
             aria-checked={value === v}
-            className={value === v ? 'on' : undefined}
+            aria-label={name}
+            title={name}
+            className={`${value === v ? 'on' : ''}${name ? ' cp-seg-icon' : ''}`.trim() || undefined}
             onClick={() => onChange(v)}
           >
-            {text}
+            {shown}
           </button>
         ))}
       </div>

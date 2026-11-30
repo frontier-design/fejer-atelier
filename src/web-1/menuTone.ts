@@ -13,6 +13,8 @@ export type Tone = 'ink' | 'paper';
 const LIGHT = 0.5;
 /** at most this often while scrolling, and this often regardless (for the videos), ms */
 const THROTTLE_MS = 80;
+/** the black overlay over a project page's cover photo (as in project.css) */
+const PROJECT_OVERLAY = 0.35;
 const IDLE_MS = 500;
 
 const sampler = document.createElement('canvas');
@@ -49,6 +51,8 @@ function lightness(media: HTMLImageElement | HTMLVideoElement, box: DOMRect): nu
     let l = sum / (d.length / 4) / 255;
     // the hero's and the footer's videos sit under a 20% black overlay
     if (media.closest('.hero-door, .footer-grow')) l *= 0.8;
+    // a project's cover, under its own (see project.css)
+    if (media.closest('.project-cover')) l *= 1 - PROJECT_OVERLAY;
     return l;
   } catch {
     return null;

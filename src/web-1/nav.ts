@@ -76,7 +76,20 @@ let moving = false;
  */
 export function transitionTo(id: NavId) {
   const page = document.querySelector<HTMLElement>('main.web-1');
-  if (!page || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // a section that isn't on this page (from a project page): to the home page, at that section. What's
+  // on screen still plays out first
+  if (navTarget(id) === null) {
+    const away = () => window.location.assign(`${HOME}#${id}`);
+    if (!page || reduced) away();
+    else if (!moving) {
+      moving = true;
+      page.dataset.leaving = '';
+      window.setTimeout(away, LEAVE_MS);
+    }
+    return;
+  }
+  if (!page || reduced) {
     goTo(id);
     return;
   }
@@ -103,6 +116,35 @@ export function transitionTo(id: NavId) {
       }),
     );
   }, LEAVE_MS);
+}
+
+/** the page the nav's sections are on */
+const HOME = '/web-1';
+
+/** the section a link from another page asked for (/web-1#team), if any */
+export function arrivingAt(): NavId | null {
+  const id = window.location.hash.slice(1);
+  return NAV.find((item) => item.id === id)?.id ?? null;
+}
+
+/**
+ * Arriving from another page at a section (see transitionTo): once the page has laid out, it goes
+ * there and plays the section in, as a nav link on the page would. The hash is dropped after, so a
+ * reload starts from the top as usual.
+ */
+export function arrive(id: NavId) {
+  const page = document.querySelector<HTMLElement>('main.web-1');
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      goTo(id);
+      window.history.replaceState(null, '', HOME);
+      if (!page || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      page.dataset.entering = '';
+      window.setTimeout(() => {
+        if (!moving) delete page.dataset.entering;
+      }, ENTER_MS);
+    }),
+  );
 }
 
 /** goes to a nav link's section */

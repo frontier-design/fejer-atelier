@@ -160,6 +160,12 @@
   display: block;
 }
 
+/* while it's being measured (see SplitLines), a word wraps whole: a hyphenated one (Shangri-La)
+   breaking at its hyphen would put its second half on a line of its own */
+.split [data-word] {
+  white-space: nowrap;
+}
+
 /* playing as it comes into view */
 .split[data-reveal='lines'] .ln-in {
   transform: translate3d(0, 110%, 0);
@@ -959,7 +965,7 @@
   }
 
   /* the footer, in two columns: wordmark and nav, contact and social; the foot along the bottom */
-  .vision-footer .footer-type {
+  :is(.vision-footer, .project-footer) .footer-type {
     grid-template-rows: auto auto 1fr auto;
     row-gap: calc(16 * var(--u));
   }

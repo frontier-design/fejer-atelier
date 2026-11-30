@@ -433,7 +433,7 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
       </div>
       <svg className="logo-line" width={size.w} height={size.h} aria-hidden="true">
         {segments.map((seg, i) => (
-          <line key={i} x1={seg.from.x} y1={seg.from.y} x2={seg.to.x} y2={seg.to.y} strokeWidth={1} />
+          <line key={i} x1={seg.from.x} y1={seg.from.y} x2={seg.to.x} y2={seg.to.y} />
         ))}
         {/* a wider, invisible line over it: press the line to pick up its layout, drag it to move it */}
         <line

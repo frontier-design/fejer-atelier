@@ -35,7 +35,12 @@ export function Menu() {
     const update = () => {
       raf = 0;
       const hero = document.querySelector('.web-1 .hero');
-      if (!hero) return;
+      // a page without the hero (a project page) has no nav row of its own: the menu's there from
+      // the start
+      if (!hero) {
+        setShown(true);
+        return;
+      }
       const top = hero.getBoundingClientRect().top + window.scrollY;
       const on = window.scrollY >= top + HERO_TYPE_GONE * window.innerHeight - 1;
       setShown(on);

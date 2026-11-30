@@ -7,7 +7,8 @@ import { LOGO_TEXT, LogoArt, type TextSlot } from '../logo/LogoArt';
 import { MonogramArt } from '../logo/MonogramArt';
 import { SLOTS, type FreeText, type ImageBlock, type Size, type Slot } from '../logo/layout';
 import { DEFAULT_LETTERS, type MonogramLetter, type MonogramLetterKey, type MonogramLine } from '../logo/monogram';
-import { EyeIcon, GridIcon } from '../panel/icons';
+import { EyeIcon, GridIcon, LineWeightIcon, OpenIcon, SaveIcon } from '../panel/icons';
+import { chooseDesign, openDesign, saveDesign } from './designFile';
 import { ControlPanel, HistoryButtons, IconToggle, IconToggleRow, PanelSection, ScrubRow, SegmentedRow, SelectRow } from '../panel/ControlPanel';
 import { ExportRows } from '../panel/ExportRow';
 
@@ -57,6 +58,7 @@ function startingBlocks(): Record<Slot, TextSlot> {
 }
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isImages = (v: unknown): v is ImageBlock[] =>
   Array.isArray(v) &&
@@ -125,13 +127,25 @@ const ORIENTATIONS = [
   ['landscape', 'Landscape'],
 ] as const;
 
+/** the line's three weights: Thin, the brand's hairline (a pixel on screen at any zoom, as the line
+ * always was, and half a page px in exports); Regular, a page px; Bold, two */
+const LINE_WEIGHTS = [
+  ['thin', <LineWeightIcon weight="thin" />, 'Thin: the hairline'],
+  ['regular', <LineWeightIcon weight="regular" />, 'Regular: 1 px'],
+  ['bold', <LineWeightIcon weight="bold" />, 'Bold: 2 px'],
+] as const;
+type LineWeight = (typeof LINE_WEIGHTS)[number][0];
+/** each weight's width in the page's px, as exports draw it */
+const LINE_WIDTH: Record<LineWeight, string> = { thin: '0.5px', regular: '1px', bold: '2px' };
+/** and the least each is drawn on screen, so they stay apart when the page is zoomed out */
+const LINE_MIN: Record<LineWeight, string> = { thin: '1px', regular: '1.5px', bold: '2.5px' };
 const MONOGRAM_LINES = [
   ['compact', 'Compact'],
   ['stretched', 'Stretched'],
 ] as const;
 
 const oneOf =
-  <T extends string>(options: readonly (readonly [T, string])[]) =>
+  <T extends string>(options: readonly (readonly [T, ...unknown[]])[]) =>
   (v: unknown): v is T =>
     options.some(([o]) => o === v);
 const isCanvas = (v: unknown): v is Size => {
@@ -176,25 +190,89 @@ export function Studio() {
   const [lineOpacity, setLineOpacity] = usePersistentState('fejer-brand.line-opacity', 100, isPercent);
   // and whether it's shown at all: hiding it keeps its opacity for when it comes back
   const [lineShown, setLineShown] = usePersistentState('fejer-brand.line-shown', true, isBool);
+  // and its weight, in the page's px
+  const [lineWeight, setLineWeight] = usePersistentState<LineWeight>('fejer-brand.line-weight.v2', 'thin', oneOf(LINE_WEIGHTS));
 
   // undo and redo cover the board: which logo, its blocks or line, and the canvas size (not the grid,
   // which is a view of it)
   const apply = useCallback(
-    (d: { logo: Logo; blocks: Record<Slot, TextSlot>; monogramLine: MonogramLine; canvas: Size; lineOpacity: number; lineShown: boolean; images: ImageBlock[]; texts: FreeText[]; frame: ImageBlock | null; letters: Record<MonogramLetterKey, MonogramLetter> }) => {
+    (d: { logo: Logo; blocks: Record<Slot, TextSlot>; monogramLine: MonogramLine; canvas: Size; lineOpacity: number; lineShown: boolean; lineWeight: LineWeight; images: ImageBlock[]; texts: FreeText[]; frame: ImageBlock | null; letters: Record<MonogramLetterKey, MonogramLetter> }) => {
       setLogo(d.logo);
       setBlocks(d.blocks);
       setMonogramLine(d.monogramLine);
       setCanvas(d.canvas);
       setLineOpacity(d.lineOpacity);
       setLineShown(d.lineShown);
+      setLineWeight(d.lineWeight);
       setImages(d.images);
       setTexts(d.texts);
       setFrame(d.frame);
       setLetters(d.letters);
     },
-    [setLogo, setBlocks, setMonogramLine, setCanvas, setLineOpacity, setLineShown, setImages, setTexts, setFrame, setLetters],
+    [setLogo, setBlocks, setMonogramLine, setCanvas, setLineOpacity, setLineShown, setLineWeight, setImages, setTexts, setFrame, setLetters],
   );
-  const history = useHistory({ logo, blocks, monogramLine, canvas, lineOpacity, lineShown, images, texts, frame, letters }, apply);
+  const doc = { logo, blocks, monogramLine, canvas, lineOpacity, lineShown, lineWeight, images, texts, frame, letters };
+  const history = useHistory(doc, apply);
+
+  // ---- designs as files: save the page to a .json file, open one to bring its design back (an
+  // undoable step, so opening the wrong one is a ⌘Z away)
+  const save = () =>
+    saveDesign(doc).catch((e) => {
+      console.error(e);
+      window.alert('The design couldn’t be saved.');
+    });
+  const open = (file: File) =>
+    openDesign(file)
+      .then((d) => {
+        // each part taken only if it's sound; anything missing or broken keeps what's on the page
+        const take = <T,>(v: unknown, ok: (v: unknown) => v is T, current: T): T => (ok(v) ? v : current);
+        apply({
+          logo: take(d.logo, oneOf(LOGOS), logo),
+          blocks: take(d.blocks, isBlocks, blocks),
+          monogramLine: take(d.monogramLine, oneOf(MONOGRAM_LINES), monogramLine),
+          canvas: take(d.canvas, isCanvas, canvas),
+          lineOpacity: take(d.lineOpacity, isPercent, lineOpacity),
+          lineShown: take(d.lineShown, isBool, lineShown),
+          lineWeight: take(d.lineWeight, oneOf(LINE_WEIGHTS), lineWeight),
+          images: take(d.images, isImages, images),
+          texts: take(d.texts, isTexts, texts),
+          frame: take(d.frame, isFrame, frame),
+          letters: take(d.letters, isLetters, letters),
+        });
+      })
+      .catch((e: Error) => window.alert(e.message));
+
+  // ⌘S saves the design, ⌘O opens one; a design file dropped on the window opens too
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 's') {
+        e.preventDefault();
+        save();
+      } else if (k === 'o') {
+        e.preventDefault();
+        chooseDesign(open);
+      }
+    };
+    const onDragOver = (e: DragEvent) => {
+      if ([...(e.dataTransfer?.items ?? [])].some((i) => i.type === 'application/json')) e.preventDefault();
+    };
+    const onDrop = (e: DragEvent) => {
+      const file = [...(e.dataTransfer?.files ?? [])].find((f) => f.type === 'application/json' || f.name.endsWith('.json'));
+      if (!file) return;
+      e.preventDefault();
+      open(file);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  });
   const { undo, redo } = history;
   const preset = presetOf(canvas);
 
@@ -221,7 +299,7 @@ export function Studio() {
       <Workspace canvas={canvas} onCanvasChange={setCanvas}>
         {(size) => (
           // the line's opacity reaches the line through a CSS variable, on screen and in the export
-          <div style={{ display: 'contents', '--line-opacity': lineShown ? lineOpacity / 100 : 0 } as CSSProperties}>
+          <div style={{ display: 'contents', '--line-opacity': lineShown ? lineOpacity / 100 : 0, '--line-width': LINE_WIDTH[lineWeight], '--line-min': LINE_MIN[lineWeight] } as CSSProperties} data-line-weight={lineWeight}>
             {logo === 'wordmark' ? (
               <LogoArt
                 blocks={blocks}
@@ -244,6 +322,18 @@ export function Studio() {
       <ControlPanel
         header={<HistoryButtons onUndo={undo} onRedo={redo} canUndo={history.canUndo} canRedo={history.canRedo} />}
       >
+        <PanelSection title="Design" />
+        <div className="cp-actions">
+          <button type="button" onClick={save} title={isMac ? 'Save the design as a file (⌘S)' : 'Save the design as a file (Ctrl+S)'}>
+            <SaveIcon />
+            Save
+          </button>
+          <button type="button" onClick={() => chooseDesign(open)} title={isMac ? 'Open a design file (⌘O)' : 'Open a design file (Ctrl+O)'}>
+            <OpenIcon />
+            Open
+          </button>
+        </div>
+
         <PanelSection title="Page" />
         <SelectRow
           label="Size"
@@ -271,6 +361,7 @@ export function Studio() {
         {logo === 'monogram' && (
           <SegmentedRow label="Length" options={MONOGRAM_LINES} value={monogramLine} onChange={setMonogramLine} />
         )}
+        <SegmentedRow label="Weight" options={LINE_WEIGHTS} value={lineWeight} onChange={setLineWeight} />
         <ScrubRow
           label="Opacity"
           value={lineOpacity}

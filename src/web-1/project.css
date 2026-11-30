@@ -1,0 +1,458 @@
+/* ---------------------------------------------------------------- project page (see Project.tsx) */
+
+/* the landing: one screen, the photo filling it */
+.project-landing {
+  position: relative;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  color: var(--paper);
+}
+
+.project-cover {
+  position: absolute;
+  inset: 0;
+}
+
+.project-cover .picture-grow {
+  position: relative;
+}
+
+/* under a black overlay, so the white type and line read over it. Keep menuTone's PROJECT_OVERLAY
+   in step */
+.project-cover .picture-grow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* the line, drawn in the landing's px (see useLandingLine) */
+.project-line {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.project-line line {
+  stroke: var(--paper);
+}
+
+/* the facts: the row's top at 388 of 832 (Figma) */
+.project-row {
+  position: absolute;
+  top: calc(388 / 832 * 100vh);
+  top: calc(388 / 832 * 100svh);
+  left: 0;
+  right: 0;
+  align-items: start;
+}
+
+.project-row p,
+.project-row h1 {
+  margin: 0;
+  font: inherit;
+  white-space: nowrap;
+}
+
+/* year, place and services on columns 1, 3 and 5; the name at the right edge */
+.project-year {
+  grid-column: 1 / span 2;
+  grid-row: 1;
+}
+
+.project-place {
+  grid-column: 3 / span 2;
+  grid-row: 1;
+}
+
+.project-services {
+  grid-column: 5 / span 3;
+  grid-row: 1;
+}
+
+.project-row .project-title {
+  grid-column: 10 / -1;
+  grid-row: 1;
+  justify-self: end;
+}
+
+/* coming in: the photo opens first, then the line draws up from its foot, then the row rises in */
+.project-line line {
+  transition-delay: 0.5s;
+}
+
+.project-row .split[data-reveal='lines'] .ln-in {
+  transition-delay: calc(var(--i) * 70ms + 0.9s);
+}
+
+/* ---------------------------------------------------------------- the brief */
+
+/* Figma: 15px, Medium caps on a 16px line, the brief in Regular on 17.5px; scaled down with the
+   screen below 1280 wide, never under 13px */
+.project {
+  --type-m: clamp(13px, calc(15 / 1280 * 100vw), 15px);
+}
+
+.project-brief {
+  align-items: start;
+  min-height: calc(505 / 832 * 100vh);
+  min-height: calc(505 / 832 * 100svh);
+  box-sizing: border-box;
+  padding-top: 56px;
+  padding-bottom: 80px;
+  font-size: var(--type-m);
+  line-height: calc(16 / 15);
+}
+
+.project-brief p,
+.project-brief h2 {
+  margin: 0;
+  font: inherit;
+}
+
+/* the name and the facts sit 12px lower than the brief's first line (Figma) */
+.project-brief .project-brief-name {
+  grid-column: 1 / span 2;
+  margin-top: 12px;
+}
+
+/* the facts, stacked 30px apart, on column 3 */
+.project-brief-facts {
+  grid-column: 3 / span 2;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  margin-top: 12px;
+  white-space: nowrap;
+}
+
+/* the brief on columns 6–10, in sentence case */
+.project-brief .project-brief-text {
+  grid-column: 6 / span 5;
+  font-weight: var(--weight-regular);
+  line-height: calc(17.5 / 15);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---------------------------------------------------------------- the gallery */
+
+/* in pairs, by the home page's rules (02 Approach, 03 Services, Delivery): the big picture bleeds off
+   an edge across whole columns, the small one tucks in flush against its foot (bottom edges level, no
+   gutter between), and the pairs are Delivery's 110 apart, alternating sides. Columns n sit at lines
+   n + 1 to n + 2; lines 1 and -1 bleed off the edges. Each picture opens out of its bottom-left corner
+   as it comes into view, and drifts in its frame (see reveal.tsx) */
+.project-gallery {
+  padding-block: calc(110 * var(--u)) calc(160 * var(--u));
+}
+
+.project-pair + .project-pair {
+  margin-top: calc(110 * var(--u));
+}
+
+.project-shot {
+  grid-row: 1;
+  min-width: 0;
+}
+
+/* as 02 Approach: the pool off the left edge to column 6, the concierge flush against its foot on
+   columns 7–9 */
+.project-shot-pool {
+  grid-column: 1 / 8;
+  aspect-ratio: 635 / 500;
+}
+
+.project-shot-reception {
+  grid-column: 8 / 11;
+  align-self: end;
+  margin-left: calc(-1 * var(--grid-gutter));
+  aspect-ratio: 4 / 5;
+}
+
+/* mirrored: the stair off the right edge from column 8, the arches flush against its foot on
+   columns 4–7 */
+.project-shot-arches {
+  grid-column: 5 / 9;
+  align-self: end;
+  margin-right: calc(-1 * var(--grid-gutter));
+  aspect-ratio: 417 / 393;
+}
+
+.project-shot-stairs {
+  grid-column: 9 / -1;
+  aspect-ratio: 427 / 500;
+}
+
+/* as 03 Services: the sea on columns 6–9, the path flush against its foot on 10–12 */
+.project-shot-sea {
+  grid-column: 7 / 11;
+  aspect-ratio: 407 / 500;
+}
+
+.project-shot-path {
+  grid-column: 11 / 14;
+  align-self: end;
+  margin-left: calc(-1 * var(--grid-gutter));
+  aspect-ratio: 333 / 335;
+}
+
+/* ---------------------------------------------------------------- the close and the next project */
+
+/* registered, so the next project's photo can grow on hover */
+@property --open {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+/* a screen, laid out as the hero is: the statement top right, the next project bottom left, the line
+   from the next project's top-left corner up to the statement's (a gutter short of each) */
+.project-next {
+  position: relative;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  transition: color 0.6s var(--ease);
+}
+
+.next-preview {
+  --open: 0;
+
+  position: absolute;
+  inset: 0;
+  clip-path: inset(calc((1 - var(--open)) * 100%) calc((1 - var(--open)) * 100%) 0 0);
+  transition: --open 0.9s var(--ease);
+  pointer-events: none;
+}
+
+.next-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.next-preview::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* hovered (or focused), the next project's photo grows out of the screen's bottom-left corner behind
+   it all, and the type and line turn white over it */
+.project-next:has(.next-work:is(:hover, :focus-visible)) {
+  color: var(--paper);
+}
+
+.project-next:has(.next-work:is(:hover, :focus-visible)) .next-preview {
+  --open: 1;
+}
+
+.next-row {
+  position: relative;
+  height: 100%;
+  box-sizing: border-box;
+  padding-block: var(--grid-margin);
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+}
+
+.next-row p {
+  margin: 0;
+}
+
+.next-statement {
+  grid-column: 9 / -1;
+  grid-row: 1;
+  font-size: var(--type-m);
+  line-height: calc(16 / 15);
+}
+
+.next-line {
+  grid-column: 1 / 9;
+  grid-row: 1 / 3;
+  align-self: stretch;
+  margin-bottom: var(--grid-gutter);
+}
+
+.next-line line {
+  stroke: currentColor;
+}
+
+/* the next project: its label, then its photo (two columns) and its name and facts beside it */
+.next-work {
+  grid-column: 1 / 9;
+  grid-row: 3;
+  display: block;
+  justify-self: start;
+}
+
+.web-1 .next-work:hover {
+  opacity: 1;
+}
+
+.next-row .next-label {
+  opacity: 0.6;
+  margin-bottom: calc(2 * var(--grid-gutter));
+}
+
+.next-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--grid-gutter);
+}
+
+.next-thumb {
+  flex: none;
+  width: calc((100vw - 2 * var(--grid-margin) - 11 * var(--grid-gutter)) / 12 * 2 + var(--grid-gutter));
+  aspect-ratio: 4 / 3;
+}
+
+.next-name {
+  font-size: var(--type-m);
+  line-height: calc(16 / 15);
+  white-space: nowrap;
+}
+
+.next-row .next-facts {
+  margin-top: calc(2 * var(--grid-gutter));
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- the footer */
+
+/* half a screen at the foot of the page: the timelapse opens out of its bottom-left corner as it comes
+   into view, under a 20% black overlay, and the footer's type comes in over it, line by line */
+.project-footer {
+  position: relative;
+  height: 50vh;
+  height: 50svh;
+  min-height: 360px;
+  overflow: hidden;
+}
+
+.project-footer .picture-grow {
+  position: absolute;
+  inset: 0;
+}
+
+.project-footer.is-in .picture-grow {
+  --mask: 1;
+}
+
+.project-footer video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #3a3631;
+}
+
+.project-footer .picture-grow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.project-footer .ln-in {
+  transition:
+    transform 1.1s var(--ease),
+    opacity 0.8s var(--ease);
+  transition-delay: calc(var(--i) * 70ms + 0.6s);
+}
+
+.project-footer:not(.is-in) .ln-in {
+  transform: translate3d(0, 110%, 0);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .next-preview,
+  .project-next,
+  .project-footer .ln-in {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------- narrow screens */
+
+@media (max-width: 759px) {
+  /* the place and the services share the row with the year, the name under them at the right edge */
+  .project-year {
+    grid-column: 1 / span 3;
+  }
+
+  .project-place {
+    grid-column: 4 / span 3;
+  }
+
+  .project-services {
+    grid-column: 7 / -1;
+  }
+
+  .project-row .project-title {
+    grid-column: 7 / -1;
+    grid-row: 2;
+    margin-top: calc(2 * var(--grid-gutter));
+  }
+
+  /* the brief: the name and the facts side by side, the text under them across the page */
+  .project-brief .project-brief-name {
+    grid-column: 1 / span 6;
+  }
+
+  .project-brief-facts {
+    grid-column: 7 / -1;
+  }
+
+  .project-brief .project-brief-text {
+    grid-column: 1 / -1;
+    margin-top: 48px;
+  }
+
+  /* the gallery: as the home page on phones, the big picture across the screen and the small one
+     under it on columns 7–12; the sea and the path stay a flush pair */
+  .project-pair + .project-pair {
+    margin-top: calc(48 * var(--u));
+  }
+
+  .project-shot-pool,
+  .project-shot-stairs {
+    grid-column: 1 / -1;
+  }
+
+  .project-shot-reception,
+  .project-shot-arches {
+    grid-column: 8 / -1;
+    grid-row: 2;
+    margin: var(--grid-gutter) 0 0;
+  }
+
+  .project-shot-sea {
+    grid-column: 1 / 10;
+  }
+
+  .project-shot-path {
+    grid-column: 10 / -1;
+  }
+
+  /* the close: as the hero on phones, the statement on columns 7–12 and the line on 1–6 */
+  .next-statement {
+    grid-column: 7 / -1;
+  }
+
+  .next-line {
+    grid-column: 1 / 7;
+  }
+
+  .next-work {
+    grid-column: 1 / -1;
+  }
+
+  .next-thumb {
+    width: 40vw;
+  }
+}

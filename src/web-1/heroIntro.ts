@@ -9,6 +9,7 @@
 // from the top.
 
 import { ease } from '../motion/ease';
+import { arrivingAt } from './nav';
 
 /** timings, ms */
 const LOGO_IN = 420; // the logo coming in, before the line starts
@@ -23,7 +24,7 @@ export interface IntroParts {
 
 /** whether the intro should play at all */
 export const introWanted = () =>
-  !window.matchMedia('(prefers-reduced-motion: reduce)').matches && window.scrollY < 4;
+  !window.matchMedia('(prefers-reduced-motion: reduce)').matches && window.scrollY < 4 && !arrivingAt();
 
 export function playIntro({ stage, line }: IntroParts) {
   const root = document.documentElement;

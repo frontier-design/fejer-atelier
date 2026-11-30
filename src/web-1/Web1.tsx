@@ -1,4 +1,5 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { arrive, arrivingAt } from './nav';
 import { GridOverlay } from './GridOverlay';
 import { Hero } from './Hero';
 import { Menu } from './Menu';
@@ -36,6 +37,12 @@ export function Web1() {
   useParallax(mainRef);
   // and the page settles, briefly, onto a couple of moments when the scroll comes to rest near them
   useSnap(snapPoints);
+
+  // arriving from another page's menu (a project page) at one of the sections: go there
+  useEffect(() => {
+    const id = arrivingAt();
+    if (id) arrive(id);
+  }, []);
 
   return (
     <>

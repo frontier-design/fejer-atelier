@@ -61,6 +61,13 @@ export async function putPicture(file: Blob) {
   return key;
 }
 
+/** keep a picture as it is (one already prepared by putPicture, read back from a design file) */
+export async function putPictureBlob(blob: Blob) {
+  const key = crypto.randomUUID();
+  await run('readwrite', (s) => s.put(blob, key));
+  return key;
+}
+
 /** a picture's address for an <img>, while it's shown */
 export function usePictureUrl(key: string | undefined) {
   const [url, setUrl] = useState<string | null>(null);

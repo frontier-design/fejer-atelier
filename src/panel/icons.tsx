@@ -111,3 +111,26 @@ export const HyphenIcon = () => (
     <path d="M2 4h6.5M10.25 4h1.75M2 7h10M2 10h6" />
   </Icon>
 );
+
+/** an arrow down into a tray: save to a file */
+export const SaveIcon = () => (
+  <Icon>
+    <path d="M7 2.25V9M4.5 6.5 7 9l2.5-2.5" />
+    <path d="M2.25 8.75v2a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1v-2" />
+  </Icon>
+);
+
+/** an open folder: open a file */
+export const OpenIcon = () => (
+  <Icon>
+    <path d="M1.75 11.25V3.25a1 1 0 0 1 1-1h2.5l1.25 1.5h4a1 1 0 0 1 1 1v1" />
+    <path d="M1.75 11.25 3.5 6.25h9l-1.75 5H1.75Z" />
+  </Icon>
+);
+
+/** a diagonal line at a weight, for choosing the brand line's: a hairline, regular or bold */
+export const LineWeightIcon = ({ weight }: { weight: 'thin' | 'regular' | 'bold' }) => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden="true">
+    <path d="M2.5 11.5 11.5 2.5" strokeWidth={weight === 'thin' ? 0.6 : weight === 'regular' ? 1.3 : 2.4} />
+  </svg>
+);

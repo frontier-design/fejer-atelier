@@ -9,6 +9,15 @@
 .logo-line line {
   stroke: var(--ink);
   stroke-opacity: var(--line-opacity, 1);
+  /* its weight in the page's px (see the Line section), scaling with the page as it's zoomed, but
+     never thinner on screen than its own least (--line-min), so the weights stay apart however far
+     the page is zoomed out. Exports read --line-width itself */
+  stroke-width: max(var(--line-width, 1px), calc(var(--line-min, 1px) * var(--inv-scale, 1)));
+}
+
+/* Thin: the hairline, one pixel on screen however the page is zoomed, as the line first was */
+[data-line-weight='thin'] .logo-line line {
+  stroke-width: 1px;
   vector-effect: non-scaling-stroke;
 }
 

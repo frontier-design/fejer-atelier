@@ -64,7 +64,7 @@ export function MonogramArt({ line, size, letters, onLetterChange }: MonogramArt
   return (
     <div role="img" aria-label={`${letters.f.text}/${letters.a.text}`}>
       <svg className="logo-line" width={size.w} height={size.h} aria-hidden="true">
-        <line x1={m.from.x} y1={m.from.y} x2={m.to.x} y2={m.to.y} strokeWidth={1} />
+        <line x1={m.from.x} y1={m.from.y} x2={m.to.x} y2={m.to.y} />
       </svg>
       {KEYS.map((k) => {
         const l = letters[k];

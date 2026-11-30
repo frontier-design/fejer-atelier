@@ -1,10 +1,10 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import poster from './images/vision-timelapse-poster.webp';
 import timelapse from './images/vision-timelapse.mp4';
 import { SplitLines } from './reveal';
 
 import { CopyEmail, EMAIL } from './CopyEmail';
-import { NAV, goToTop, transitionTo } from './nav';
+import { FooterType } from './Footer';
 import {
   COVER_FROM,
   COVER_TO,
@@ -27,17 +27,6 @@ const FOOTER_OUT = 0.4;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 /** an even ease in and out: the scroll itself is the timing, so no front-loading */
 const smooth = (t: number) => t * t * (3 - 2 * t);
-
-/** a line of footer type in its own mask, `i`th in line */
-function FootLn({ i, children }: { i: number; children: ReactNode }) {
-  return (
-    <span className="ln">
-      <span className="ln-in" style={{ '--i': i } as CSSProperties}>
-        {children}
-      </span>
-    </span>
-  );
-}
 
 /**
  * Our Vision (Figma Web, frame MacBook Air - 43), and the page's close. A full screen of daylight
@@ -226,66 +215,7 @@ export function Vision() {
               aria-hidden="true"
             />
           </div>
-          <div className="footer-type bleed-grid">
-            <p className="footer-logo split">
-              <FootLn i={0}>Fejér</FootLn>
-              <FootLn i={1}>Atelier</FootLn>
-            </p>
-            <nav className="footer-nav split" aria-label="Footer">
-              {NAV.map((item, k) => (
-                <FootLn key={item.id} i={1 + k}>
-                  <a
-                    href={`#${item.id}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      transitionTo(item.id);
-                    }}
-                  >
-                    {item.label}
-                  </a>
-                </FootLn>
-              ))}
-            </nav>
-            <address className="footer-contact split">
-              <FootLn i={2}>
-                <CopyEmail email={EMAIL} />
-              </FootLn>
-              <FootLn i={3}>2208 Dundas Street W.</FootLn>
-              <FootLn i={4}>Toronto, ON / CAN</FootLn>
-            </address>
-            <div className="footer-social split">
-              {/* placeholders until the studio's accounts are set */}
-              <FootLn i={3}>
-                <a href="#" onClick={(e) => e.preventDefault()}>
-                  Instagram
-                </a>
-              </FootLn>
-              <FootLn i={4}>
-                <a href="#" onClick={(e) => e.preventDefault()}>
-                  LinkedIn
-                </a>
-              </FootLn>
-            </div>
-            <p className="footer-copy split">
-              <FootLn i={5}>© {new Date().getFullYear()} Fejér Atelier</FootLn>
-            </p>
-            <p className="footer-sign split">
-              <FootLn i={6}>Forward / Arrival</FootLn>
-            </p>
-            <p className="footer-top split">
-              <FootLn i={7}>
-                <a
-                  href="#"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    goToTop();
-                  }}
-                >
-                  Back to top
-                </a>
-              </FootLn>
-            </p>
-          </div>
+          <FooterType />
         </footer>
       </div>
     </section>
