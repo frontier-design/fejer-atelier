@@ -1,0 +1,94 @@
+/* going to a section from the nav (see nav.ts transitionTo): what's on screen plays its arrival
+   backwards — text sinks into its masks, pictures close back into their bottom-left corners under a
+   mask, lines draw back to their foot — the page moves while it's empty, and the section arrives as
+   everything plays forward again.
+
+   Pictures close and open under a mask of their own (--keep: 1 open, 0 shut), on top of whatever clip
+   each already has, so the page's own animation (scroll-driven or revealed) is left as it is; text
+   uses the individual `translate` property, on top of its own transform. */
+
+@property --keep {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+/* the mask, while going and arriving: a box closing into each picture's bottom-left corner. The grow
+   layers' corner is their own; the frames clipped out of a whole stage (the hero's picture, the
+   team's photos) close into their clip's corner; the diver into the screen's corner */
+main.web-1:is([data-leaving], [data-entering])
+  :is(.picture-grow, .approach-diver-grow, .hero-picture, .team-photo, .vision-paper, .footer-grow) {
+  mask-image: linear-gradient(#000 0 0);
+  mask-repeat: no-repeat;
+  mask-position: 0 100%;
+  mask-size: calc(var(--keep) * 100%) calc(var(--keep) * 100%);
+}
+
+main.web-1:is([data-leaving], [data-entering]) .hero-picture {
+  mask-position: var(--pic-x) calc(var(--pic-y) + (1 - var(--keep)) * var(--pic-h));
+  mask-size: calc(var(--keep) * var(--pic-w)) calc(var(--keep) * var(--pic-h));
+}
+
+main.web-1:is([data-leaving], [data-entering]) .team-photo {
+  mask-position: var(--x, 0px) calc(var(--y, 0px) + (1 - var(--keep)) * var(--h, 0px));
+  mask-size: calc(var(--keep) * var(--w, 0px)) calc(var(--keep) * var(--h, 0px));
+}
+
+main.web-1:is([data-leaving], [data-entering]) .approach-diver-grow {
+  mask-position: 0 calc((1 - var(--keep)) * var(--approach-origin-y, 100%));
+}
+
+/* ---------------------------------------------------------------- leaving */
+
+main.web-1[data-leaving] .ln-in {
+  translate: 0 110%;
+  opacity: 0 !important;
+  transition:
+    translate 0.45s var(--ease),
+    opacity 0.35s var(--ease) !important;
+  transition-delay: 0s !important;
+}
+
+main.web-1[data-leaving]
+  :is(.picture-grow, .approach-diver-grow, .hero-picture, .team-photo, .vision-paper, .footer-grow) {
+  --keep: 0;
+  transition: --keep 0.6s var(--ease) 0.05s !important;
+}
+
+/* lines drawn with a dash go back to their foot; the ones drawn by the scroll fade */
+main.web-1[data-leaving] :is(.draw-line, .team-line) line {
+  stroke-dashoffset: 1 !important;
+  transition: stroke-dashoffset 0.5s var(--ease) !important;
+}
+
+main.web-1[data-leaving] :is(.hero-line, .philosophy-line) {
+  opacity: 0;
+  transition: opacity 0.4s var(--ease);
+}
+
+/* ---------------------------------------------------------------- arriving */
+
+/* pictures open out of their corners first, then the lines draw, then the text rises line by line */
+main.web-1[data-entering]
+  :is(.picture-grow, .approach-diver-grow, .hero-picture, .team-photo, .vision-paper, .footer-grow) {
+  /* and a picture revealed as the section lands still opens under its own mask */
+  transition:
+    --keep 1.1s var(--ease),
+    --mask 1.4s var(--ease) !important;
+}
+
+main.web-1[data-entering] :is(.draw-line, .team-line) line {
+  transition: stroke-dashoffset 1.4s var(--ease) 0.2s !important;
+}
+
+main.web-1[data-entering] :is(.hero-line, .philosophy-line) {
+  transition: opacity 0.8s var(--ease) 0.2s;
+}
+
+main.web-1[data-entering] .ln-in {
+  transition:
+    translate 1s var(--ease),
+    opacity 0.8s var(--ease),
+    transform 1s var(--ease) !important;
+  transition-delay: calc(var(--i, 0) * 60ms + 0.35s) !important;
+}

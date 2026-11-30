@@ -1,0 +1,303 @@
+.logo-line {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.logo-line line {
+  stroke: var(--ink);
+  stroke-opacity: var(--line-opacity, 1);
+  vector-effect: non-scaling-stroke;
+}
+
+/* typed line breaks stay; long lines wrap inside the block's columns */
+.logo-text,
+.text-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.logo-text,
+.logo-text-in {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+/* in-place editing: a hairline box on hover and while editing */
+.editable {
+  cursor: text;
+  outline: 1px solid transparent;
+  outline-offset: 4px;
+}
+
+.editable:hover,
+.editable.is-editing,
+.text-box:hover .editable {
+  outline-color: rgba(33, 33, 33, 0.25);
+}
+
+.editable.is-editing {
+  user-select: text;
+}
+
+/* no text yet: a line's height to double-click, and a faint word saying what goes there */
+.editable.is-empty {
+  min-height: 1lh;
+}
+
+.editable.is-empty::before {
+  content: attr(data-placeholder);
+  color: rgba(33, 33, 33, 0.3);
+}
+
+.editable.is-editing.is-empty::before {
+  content: none;
+}
+
+/* the width handle: on the box's free edge, shown on hover and while it's selected */
+.text-box-handle {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 14px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.text-box-handle::after {
+  /* the canvas's own edge handle (see Workspace.css): a white bar with a grey border, kept at screen
+     size however the canvas is scaled */
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 24px;
+  border: 1px solid #8a8a8a;
+  background: #fff;
+  transform: translate(-50%, -50%) scale(var(--inv-scale, 1));
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.text-box:hover .text-box-handle::after,
+.text-box.is-selected .text-box-handle::after,
+body.resizing .text-box-handle::after {
+  opacity: 1;
+}
+
+/* the canvas grid: light grey columns over everything, as web-1's Shift+G overlay */
+.canvas-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  pointer-events: none;
+  opacity: 0.25;
+}
+
+.canvas-grid > div {
+  background: lightgray;
+}
+
+/* the selected text box: a firmer outline */
+.text-box.is-selected .editable {
+  outline-color: rgba(33, 33, 33, 0.6);
+}
+
+/* ---------------------------------------------------------------- a text box's own panel */
+
+.box-panel,
+.add-text {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  transform-origin: 0 0;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+
+.box-panel {
+  /* on the page, over the canvas and the controls */
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  /* the same 4px all round, so the first track sits as far in as the last button; the corners follow
+     the tracks' 8px radius out by the padding */
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid rgba(33, 33, 33, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.85);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  white-space: nowrap;
+}
+
+.box-panel-label {
+  padding: 0 4px;
+  color: rgba(33, 33, 33, 0.6);
+}
+
+.box-panel button,
+.add-text button {
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(33, 33, 33, 0.08);
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.box-panel button:hover,
+.add-text button:hover {
+  background: rgba(33, 33, 33, 0.14);
+}
+
+/* ---------------------------------------------------------------- add text, at the line's free end */
+
+/* a hover area centred on the end; the button shows while the pointer is in it */
+.add-text {
+  width: 0;
+  height: 0;
+}
+
+.add-text::before {
+  content: '';
+  position: absolute;
+  left: -48px;
+  top: -48px;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+}
+
+.add-text-buttons {
+  position: absolute;
+  top: 0;
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid rgba(33, 33, 33, 0.12);
+  border-radius: 9px;
+  background: var(--paper);
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.add-text:hover .add-text-buttons,
+.add-text-buttons:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* level with the end, on the side away from the line: left of the tip, right of the foot */
+.add-text-tip .add-text-buttons {
+  right: 10px;
+}
+
+.add-text-foot .add-text-buttons {
+  left: 10px;
+}
+
+/* the style choice in a block's panel: a recessed track, the chosen one raised, as the main panel */
+.box-panel-segs {
+  display: flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(33, 33, 33, 0.08);
+}
+
+.box-panel .box-panel-segs button {
+  padding: 3px 8px;
+  background: transparent;
+  color: rgba(33, 33, 33, 0.7);
+}
+
+.box-panel .box-panel-segs button.on {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+/* ---------------------------------------------------------------- the two text styles, as web-1's at
+   the studio's size. On web-1 both are 13px: Display on a 14px line (14 : 13), Text on a 120% line.
+   Here both start at 17px: Display on 18px (17 × 14/13 = 18.3, the wordmark's 18), Text on 120%. A
+   block's own size (set inline) keeps those leadings, as ratios */
+
+.type-statement {
+  font-size: 17px;
+  line-height: calc(18 / 17);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.type-body {
+  font-size: 17px;
+  line-height: 1.2;
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+
+/* every control in the block's panel the same height as the style track (2px inset + 19px buttons +
+   2px), so their tops and bottoms line up */
+.box-panel > button,
+.box-panel > .scrub {
+  box-sizing: border-box;
+  height: var(--control-h, 24px);
+  padding-block: 0;
+}
+
+.box-panel > .box-panel-segs {
+  box-sizing: border-box;
+  height: var(--control-h, 24px);
+}
+
+/* the panel's icon buttons: square, the height of the other controls */
+.box-panel > button.box-panel-icon {
+  display: grid;
+  place-items: center;
+  width: var(--control-h, 24px);
+  padding: 0;
+}
+
+/* the routes from each selected block to the panel, drawn as a transit map draws its lines */
+.box-panel-links {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  width: 100vw;
+  height: 100vh;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.box-panel-links path {
+  fill: none;
+  stroke: rgba(33, 33, 33, 0.28);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  stroke-linejoin: round;
+}
+
+/* a block's type can't be highlighted by clicking or Shift-clicking it, only while it's being edited */
+.text-box .editable:not(.is-editing) {
+  -webkit-user-select: none;
+  user-select: none;
+}

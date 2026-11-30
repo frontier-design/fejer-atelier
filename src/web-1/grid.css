@@ -1,0 +1,34 @@
+/* the web-1 layout grid: 12 columns between 20px margins, 10px gutters. Lay content out on it with
+   .web-grid, and toggle the overlay with Shift+G to check it. */
+:root {
+  --grid-columns: 12;
+  --grid-margin: 20px;
+  --grid-gutter: 10px;
+  /* a block bleeding off the left edge to column 6's right edge: the margin, six columns and the
+     five gutters between them. A share of its container's width, so use it on something as wide as
+     the page (or fixed to the screen) */
+  --block-to-col-6: calc(
+    var(--grid-margin) + (100% - 2 * var(--grid-margin) - 11 * var(--grid-gutter)) / 12 * 6 + 5 *
+      var(--grid-gutter)
+  );
+}
+
+.web-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
+  column-gap: var(--grid-gutter);
+  padding-inline: var(--grid-margin);
+}
+
+/* the overlay: the columns in light gray, over everything, never in the way of the mouse */
+.grid-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+  opacity: 0.25;
+}
+
+.grid-overlay > div {
+  background: lightgray;
+}

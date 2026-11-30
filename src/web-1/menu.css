@@ -1,0 +1,239 @@
+/* the menu (see Menu.tsx): the compact F/A in the top-left corner, opening a block of ink that grows
+   out of that corner */
+
+/* its own .web-1 root, for the page's type and units, outside the page; it isn't a page itself, so
+   none of the page's paper or height */
+.web-1.menu-root {
+  min-height: 0;
+  background: none;
+}
+
+/* masked lines, as the page's (.split .ln): each rises out of its own mask */
+.menu-root .ln {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.15em;
+  margin-bottom: -0.15em;
+}
+
+.menu-root .ln-in {
+  display: block;
+}
+
+/* ---------------------------------------------------------------- the button: F/A */
+
+/* in the top-left corner, on the margins (the top-right is where the section labels sit). Ink or
+   paper, whichever reads over what's behind it (see menuTone). 12px of padding all round, to be easy
+   to hit */
+.menu-toggle {
+  position: fixed;
+  top: calc(var(--grid-margin) - 12px);
+  left: calc(var(--grid-margin) - 12px);
+  z-index: 60;
+  padding: 12px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.5s var(--ease),
+    visibility 0s 0.5s,
+    color 0.4s var(--ease);
+}
+
+.menu-toggle[data-tone='paper'] {
+  color: var(--paper);
+}
+
+.menu-toggle[data-shown='true'] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 0.5s var(--ease),
+    color 0.4s var(--ease);
+}
+
+/* for menuTone's one look at what's behind the mark: the pictures' layers don't take the mouse, so
+   hit testing would pass through them */
+.tone-probe main.web-1 *,
+.tone-probe .menu-grow {
+  pointer-events: auto !important;
+}
+
+.menu-toggle:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -6px;
+}
+
+/* compact, as the logo studio's but tighter: F, a hair of a gap, the slash (its run half the line
+   height), a hair of a gap, A */
+.menu-mark {
+  display: inline-flex;
+  align-items: center;
+  column-gap: 2px;
+}
+
+.menu-mark .ln {
+  display: inline-block;
+}
+
+.menu-slash {
+  position: relative;
+  width: calc(var(--leading-s) * 0.5em);
+  height: calc(var(--leading-s) * 1em);
+}
+
+/* the slash: the brand line, corner to corner of its box (run 0.5 : rise 1). Open, it lays flat and
+   stretches into a dash the width of the whole mark (--flat, measured) */
+.menu-slash-line {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--leading-s) * 1.118em);
+  height: 1px;
+  background: currentColor;
+  transform: translate(-50%, -50%) rotate(-63.43deg) scaleX(1);
+  transition: transform 0.7s var(--ease) 0.1s;
+}
+
+.menu-root[data-open='true'] .menu-slash-line {
+  transform: translate(-50%, -50%) rotate(0deg) scaleX(var(--flat, 2.5));
+}
+
+/* F and A drop out of their masks as it opens, and rise back as it closes */
+.menu-mark .ln-in {
+  transition:
+    transform 0.6s var(--ease) 0.15s,
+    opacity 0.5s var(--ease) 0.15s;
+}
+
+.menu-root[data-open='true'] .menu-mark .ln-in {
+  transform: translate3d(0, 110%, 0);
+  opacity: 0;
+  transition:
+    transform 0.4s var(--ease),
+    opacity 0.3s var(--ease);
+}
+
+/* ---------------------------------------------------------------- the menu */
+
+/* Our Vision's card, the other way up: to column 6's right edge and 377 tall, bleeding off the
+   screen's top-left corner, growing out of it. Ink, with the page's type in paper, Regular (Medium
+   reads heavy, light on dark) */
+.menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  width: var(--block-to-col-6);
+  height: calc(377 * var(--u));
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s 0.8s;
+}
+
+.menu-root[data-open='true'] .menu {
+  pointer-events: auto;
+  visibility: visible;
+  transition: none;
+}
+
+.menu-grow {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #212121;
+  color: var(--paper);
+  font-weight: var(--weight-regular);
+  transform: scale(0);
+  transform-origin: 0 0;
+  transition: transform 0.6s var(--ease) 0.2s;
+}
+
+.menu-root[data-open='true'] .menu-grow {
+  transform: none;
+  transition: transform 0.9s var(--ease);
+}
+
+/* the contact, 10 in from the top-right corner (as the card's label) */
+.menu-contact {
+  position: absolute;
+  top: calc(10 * var(--u));
+  right: calc(10 * var(--u));
+  font-style: normal;
+}
+
+/* the sections, bottom left on the margins (as the card's statement): each number in a column of
+   its own, then its name */
+.menu-list {
+  position: absolute;
+  left: var(--grid-margin);
+  bottom: var(--grid-margin);
+}
+
+.menu-list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu-num {
+  display: inline-block;
+  width: calc(40 * var(--u));
+}
+
+/* the type comes in once the block has grown, line by line; going, it drops away at once */
+.menu .ln-in {
+  transform: translate3d(0, 110%, 0);
+  opacity: 0;
+  transition:
+    transform 0.25s var(--ease),
+    opacity 0.2s var(--ease);
+}
+
+.menu-root[data-open='true'] .menu .ln-in {
+  transform: none;
+  opacity: 1;
+  transition:
+    transform 1s var(--ease),
+    opacity 0.7s var(--ease);
+  transition-delay: calc(var(--i, 0) * 50ms + 0.35s);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-grow,
+  .menu-slash-line,
+  .menu-root .ln-in {
+    transition: none !important;
+  }
+}
+
+/* phones: the block across the top of the screen, as tall as its type needs; the sections under the
+   button, the contact under them */
+@media (max-width: 759px) {
+  .menu {
+    width: 100vw;
+    height: auto;
+  }
+
+  .menu-grow {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--leading-s) * 2em);
+    padding: calc(var(--grid-margin) + 48px) var(--grid-margin) var(--grid-margin);
+  }
+
+  .menu-contact,
+  .menu-list {
+    position: static;
+  }
+
+  .menu-contact {
+    order: 2;
+  }
+}

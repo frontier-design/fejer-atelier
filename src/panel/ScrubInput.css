@@ -1,0 +1,55 @@
+/* a number field that scrubs: drag sideways on it, or click to type */
+.scrub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(33, 33, 33, 0.08);
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.scrub:hover,
+.scrub.is-scrubbing {
+  background: rgba(33, 33, 33, 0.12);
+}
+
+.scrub-label,
+.scrub-unit {
+  color: rgba(33, 33, 33, 0.55);
+}
+
+.scrub-input {
+  width: 3ch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  outline: none;
+  cursor: inherit;
+  pointer-events: none;
+}
+
+/* typing: the field takes the pointer back, as text */
+.scrub-input:focus {
+  pointer-events: auto;
+  cursor: text;
+  user-select: text;
+}
+
+.scrub:focus-within {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+  cursor: text;
+}
+
+body.scrubbing,
+body.scrubbing * {
+  cursor: ew-resize !important;
+  user-select: none;
+}

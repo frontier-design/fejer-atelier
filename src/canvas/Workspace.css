@@ -1,0 +1,111 @@
+/* the workspace: the whole viewport, dark, the canvas centred on it */
+.workspace {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+}
+
+.board {
+  position: relative;
+}
+
+/* the canvas itself, in design px, scaled to the board; everything on it is clipped to it */
+.art {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+/* edge handles: small white bars on the canvas's edges, a wider invisible hit area around each */
+.handle {
+  position: absolute;
+  z-index: 1;
+  background: #fff;
+  border: 1px solid #8a8a8a;
+  touch-action: none;
+}
+.handle::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+.handle[data-edge='n'],
+.handle[data-edge='s'] {
+  left: 50%;
+  width: 24px;
+  height: 6px;
+  margin-left: -12px;
+  cursor: ns-resize;
+}
+.handle[data-edge='n'] {
+  top: -3px;
+}
+.handle[data-edge='s'] {
+  bottom: -3px;
+}
+.handle[data-edge='w'],
+.handle[data-edge='e'] {
+  top: 50%;
+  width: 6px;
+  height: 24px;
+  margin-top: -12px;
+  cursor: ew-resize;
+}
+.handle[data-edge='w'] {
+  left: -3px;
+}
+.handle[data-edge='e'] {
+  right: -3px;
+}
+
+/* size readouts: width above the canvas, height to its right */
+.dim {
+  position: absolute;
+  font-size: 11px;
+  color: #8a8a8a;
+  font-variant-numeric: tabular-nums;
+  cursor: text;
+  user-select: none;
+}
+.dim:hover {
+  color: var(--stage-ink);
+}
+.dim-w {
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 9px;
+}
+.dim-h {
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-left: 11px;
+}
+.dim input {
+  width: 52px;
+  padding: 1px 0;
+  border: 0;
+  border-bottom: 1px solid var(--stage-ink);
+  background: transparent;
+  color: var(--stage-ink);
+  font: inherit;
+  text-align: center;
+  outline: none;
+  -moz-appearance: textfield;
+}
+.dim input::-webkit-inner-spin-button,
+.dim input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+body.resizing,
+body.resizing * {
+  user-select: none;
+}

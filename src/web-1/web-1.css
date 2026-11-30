@@ -1,0 +1,366 @@
+/* this page's paper: a soft grey rather than pure white, which read too harsh. Set on the root, so the
+   page behind it (overscroll included) matches; the logo studio keeps its white */
+:root:has(.web-1) {
+  --paper: #f2f2f2;
+  /* the snap and the intro lock the scroll for a moment; keep the scrollbar's room either way, so the
+     page doesn't shift sideways when they do */
+  scrollbar-gutter: stable;
+}
+
+.web-1 {
+  /* sizes come from the Figma frame (MacBook Air, 1280 × 832) and scale with the screen width */
+  /* the type: Medium, all caps, 13px on a 14px line from 1280 wide up; on smaller screens it scales
+     down with the width, never below 12px. The line height keeps the 14 : 13 ratio */
+  --type-s: clamp(12px, calc(13 / 1280 * 100vw), 13px);
+  --leading-s: calc(14 / 13);
+
+  min-height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--type-s);
+  line-height: var(--leading-s);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.web-1 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.web-1 a:hover {
+  opacity: 0.5;
+}
+
+.web-1 a:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- hero */
+
+/* the section is the timeline's length plus a screen; its stage stays pinned while it plays out */
+.hero {
+  height: calc(var(--hero-screens, 6) * 100vh);
+  height: calc(var(--hero-screens, 6) * 100svh);
+}
+
+.hero-stage {
+  --hero-opacity: 1;
+  --pic-x: 0px;
+  --pic-y: 0px;
+  --pic-w: 0px;
+  --pic-h: 0px;
+  --text-in: 0;
+  --label-right: 0px;
+
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  /* not clipped: 02 Approach, at its foot, reaches on below it */
+}
+
+/* each layer: the type on the whole screen, inside the margins */
+.hero-layer {
+  position: absolute;
+  inset: 0;
+}
+
+/* the page's line rule, top-left to top-left: the line's tip a gutter to the left of the statement's
+   top-left corner, level with its top; its foot a gutter over the logo's top-left corner. Rows: the
+   statement's, the space, the logo's (the nav reaches up out of it, so the row is the logo's height) */
+.hero-row {
+  height: 100%;
+  box-sizing: border-box;
+  padding-block: var(--grid-margin);
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+}
+
+.hero-row p {
+  margin: 0;
+}
+
+.hero-logo {
+  grid-column: 1 / span 4;
+  grid-row: 3;
+}
+
+.hero-statement {
+  grid-column: 9 / -1;
+  grid-row: 1;
+}
+
+.hero-nav {
+  grid-column: 9 / -1;
+  grid-row: 2 / 4;
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* the line: columns 1–8, from a gutter over the logo up to the top margin, a gutter short of the
+   statement */
+.hero-line {
+  grid-column: 1 / 9;
+  grid-row: 1 / 3;
+  align-self: stretch;
+  position: relative;
+  margin-bottom: var(--grid-gutter);
+}
+
+.hero-line svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.hero-line line {
+  stroke: var(--ink);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+/* the ink type fades out once the picture covers the screen */
+.hero-layer-ink {
+  opacity: var(--hero-opacity);
+}
+
+/* one line: the hero row's own until the band holds, then the philosophy's, in the same place, which
+   carries it on (see heroTimeline) */
+.hero-stage[data-line='philosophy'] .hero-line,
+.hero-stage:not([data-line='philosophy']) .philosophy-line {
+  visibility: hidden;
+}
+
+/* the picture frame. It never changes size: the whole stage, clipped to the frame's box. Inside it
+   the door and the trees are fixed-size layers moved by translate and scale only (heroTimeline's
+   cover()), so the photos are never resized or re-laid out while they move. */
+.hero-picture {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(
+    var(--pic-y) calc(100% - var(--pic-x) - var(--pic-w)) calc(100% - var(--pic-y) - var(--pic-h)) var(--pic-x)
+  );
+  /* clip-path hides the scaled layers but they still count toward the page's scroll width;
+     clipping to the stage's box stops them pushing the page sideways */
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hero-stage[data-picture='off'] .hero-picture {
+  visibility: hidden;
+}
+
+.hero-picture img,
+.hero-picture video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* the door: a screen-sized layer scaled into the frame, under a 20% black overlay */
+.hero-door {
+  --picture-overlay: rgba(0, 0, 0, 0.2);
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+  transform: translate(var(--door-x, 0px), var(--door-y, 0px)) scale(var(--door-s, 1));
+  will-change: transform;
+}
+
+.hero-door::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--picture-overlay);
+}
+
+/* once the trees cover it, the door is done */
+.hero-stage[data-door='off'] .hero-door {
+  visibility: hidden;
+}
+
+/* the trees: clipped to their own frame, which grows out of the picture frame's bottom-left corner;
+   inside it, a layer the size of their final box (cropped a little above centre, as in Figma) */
+.hero-trees {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(
+    var(--trees-y, 0px) calc(100% - var(--trees-x, 0px) - var(--trees-w, 0px))
+      calc(100% - var(--trees-y, 0px) - var(--trees-h, 0px)) var(--trees-x, 0px)
+  );
+}
+
+.hero-trees img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--trees-box-w, 33vw);
+  height: var(--trees-box-h, 29vw);
+  object-position: 50% 40%;
+  transform-origin: 0 0;
+  transform: translate(var(--trees-tx, 0px), var(--trees-ty, 0px)) scale(var(--trees-s, 0));
+  will-change: transform;
+}
+
+/* the white type, cut to the picture's frame: it shows exactly where the picture is behind the type */
+.hero-layer-light {
+  color: var(--paper);
+  opacity: var(--hero-opacity);
+  pointer-events: none;
+  clip-path: inset(
+    var(--pic-y) calc(100% - var(--pic-x) - var(--pic-w)) calc(100% - var(--pic-y) - var(--pic-h)) var(--pic-x)
+  );
+}
+
+/* where it shows, its links take the clicks */
+.hero-layer-light a {
+  pointer-events: auto;
+}
+
+/* once the hero type has faded out, it's gone: hidden from clicks, the tab order and screen readers */
+.hero-stage[data-hero='off'] .hero-layer-ink,
+.hero-stage[data-hero='off'] .hero-layer-light {
+  visibility: hidden;
+}
+
+/* ---------------------------------------------------------------- intro (see heroIntro) */
+
+/* while it plays, each masked line moves in a beat after the one before it */
+.hero-stage[data-intro] .hero-row .ln-in {
+  transition:
+    transform 0.735s var(--ease),
+    opacity 0.525s var(--ease);
+  transition-delay: calc(var(--i) * 47ms);
+}
+
+/* waiting below their masks: the whole row at first; then the statement and the nav, while the logo
+   is in and the line draws up from it */
+.hero-stage[data-intro='wait'] .hero-row .ln-in,
+.hero-stage[data-intro='logo'] .hero-statement .ln-in,
+.hero-stage[data-intro='logo'] .hero-nav .ln-in {
+  transform: translate3d(0, 110%, 0);
+  opacity: 0;
+  transition: none;
+}
+
+/* ---------------------------------------------------------------- philosophy */
+
+/* its line: drawn in screen px by the scroll */
+.philosophy-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.philosophy-line line {
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+/* its white copy, cut to the picture's frame (as the white type) */
+.philosophy-line-light {
+  clip-path: inset(
+    var(--pic-y) calc(100% - var(--pic-x) - var(--pic-w)) calc(100% - var(--pic-y) - var(--pic-h)) var(--pic-x)
+  );
+}
+
+.philosophy-line-light line {
+  stroke: var(--paper);
+}
+
+/* the label sits beside the line's tip (a gutter to its right, level with it); the statement at its
+   foot on the margins */
+.philosophy {
+  --p: var(--text-in);
+
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.philosophy p {
+  position: absolute;
+  margin: 0;
+}
+
+.philosophy-label {
+  top: var(--label-y, var(--grid-margin));
+  left: var(--label-x, 50%);
+  white-space: nowrap;
+}
+
+/* Figma: 488px of a 1280 frame, about 5 columns */
+.philosophy-body {
+  left: var(--grid-margin);
+  /* its foot on the philosophy's room: the bottom margin, rising as it makes room for 02 Approach */
+  bottom: calc(100% - var(--philosophy-room, calc(100% - var(--grid-margin))));
+  width: calc((100% - 2 * var(--grid-margin) - 11 * var(--grid-gutter)) / 12 * 5 + 4 * var(--grid-gutter));
+}
+
+@media (max-width: 759px) {
+  .philosophy-body {
+    width: calc(100% - 2 * var(--grid-margin));
+  }
+}
+
+/* ---------------------------------------------------------------- 02 approach, on the stage */
+
+/* a gap under where the philosophy ends up; it reaches on below the screen */
+.hero-approach {
+  position: absolute;
+  top: var(--approach-top, 79%);
+  left: 0;
+  right: 0;
+}
+
+.hero-stage[data-approach='off'] .hero-approach {
+  visibility: hidden;
+}
+
+/* the diver, revealed by a mask opening out of the screen's bottom-left corner (where the screen cuts
+   it, --approach-origin-y down the frame); the picture sits still at its full size */
+.approach-diver-grow {
+  --o: var(--approach-origin-y, 100%);
+  --g: var(--approach-grow, 0);
+
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  clip-path: inset(calc((1 - var(--g)) * var(--o)) calc((1 - var(--g)) * 100%) calc((1 - var(--g)) * (100% - var(--o))) 0);
+}
+
+.approach-fade {
+  --p: var(--approach-text, 0);
+}
+
+/* narrow screens: the same, on half the screen each: the line on columns 1–6, the statement and the
+   nav on 7–12 */
+@media (max-width: 759px) {
+  .hero-logo {
+    grid-column: 1 / span 6;
+  }
+
+  .hero-statement,
+  .hero-nav {
+    grid-column: 7 / -1;
+  }
+
+  .hero-line {
+    grid-column: 1 / 7;
+  }
+}

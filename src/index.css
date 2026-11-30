@@ -1,0 +1,61 @@
+@font-face {
+  font-family: 'Aeonik Pro';
+  src: url('./assets/fonts/AeonikPro-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Aeonik Pro';
+  src: url('./assets/fonts/AeonikPro-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  --font-sans: 'Aeonik Pro', system-ui, sans-serif;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --ink: #212121;
+  --paper: #ffffff;
+  /* the workspace around the canvas, and the type on it */
+  --stage: #e5e5e5;
+  --stage-ink: #212121;
+  /* the experiments' one easing curve */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-duration: 0.9s;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-weight: var(--weight-regular);
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+.wordmark {
+  margin: 0;
+  font-size: 17px;
+  font-weight: var(--weight-medium);
+  line-height: 18px;
+  text-align: left;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink);
+}

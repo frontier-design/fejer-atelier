@@ -1,0 +1,243 @@
+import { CANVAS_MAX, CANVAS_MIN, Workspace } from '../canvas/Workspace';
+import { usePersistentState } from '../hooks/usePersistentState';
+import { useCallback, useEffect, type CSSProperties } from 'react';
+import { useHistory } from '../hooks/useHistory';
+import { CanvasGrid } from '../logo/CanvasGrid';
+import { LOGO_TEXT, LogoArt, type TextSlot } from '../logo/LogoArt';
+import { MonogramArt } from '../logo/MonogramArt';
+import { SLOTS, type Size, type Slot } from '../logo/layout';
+import type { MonogramLine } from '../logo/monogram';
+import { EyeIcon, GridIcon } from '../panel/icons';
+import { ControlPanel, HistoryButtons, IconToggle, IconToggleRow, PanelSection, ScrubRow, SegmentedRow, SelectRow } from '../panel/ControlPanel';
+import { ExportRows } from '../panel/ExportRow';
+
+/** which logo is on the canvas: the two-line wordmark or the F/A monogram */
+type Logo = 'wordmark' | 'monogram';
+
+/** the canvas a fresh board starts with, in design px: the experiments' 1280 × 832 slide */
+const DEFAULT_CANVAS: Size = { w: 1280, h: 832 };
+
+const LOGOS = [
+  ['wordmark', 'Fejér Atelier'],
+  ['monogram', 'F/A'],
+] as const;
+/** the blocks as they start, as the web hero: the statement at the tip, the logo at the foot */
+const STATEMENT =
+  'Behind every weightless guest experience, a synchronized\ncollective is actively delivering the extraordinary.';
+const DEFAULT_BLOCKS: Record<Slot, TextSlot> = {
+  tip: { on: true, text: STATEMENT, cols: null, style: 'statement' },
+  foot: { on: true, text: LOGO_TEXT, cols: null, style: 'statement' },
+};
+const isBlocks = (v: unknown): v is Record<Slot, TextSlot> =>
+  typeof v === 'object' &&
+  v !== null &&
+  SLOTS.every((s) => {
+    const t = (v as Record<string, TextSlot>)[s];
+    return t && typeof t.on === 'boolean' && typeof t.text === 'string' && (t.cols === null || (Number.isInteger(t.cols) && t.cols >= 1 && t.cols <= 12)) &&
+      (t.style === undefined || t.style === 'statement' || t.style === 'body') &&
+      (t.size === undefined || (typeof t.size === 'number' && t.size >= 1 && t.size <= 1000));
+  });
+/** blocks saved before widths fitted their text keep their text, but fit it again */
+function startingBlocks(): Record<Slot, TextSlot> {
+  try {
+    const old: unknown = JSON.parse(localStorage.getItem('fejer-brand.blocks') ?? 'null');
+    if (isBlocks(old)) {
+      // the statement as it was first written, on one line, takes its two-line default
+      const fit = (b: TextSlot): TextSlot => ({
+        ...b,
+        cols: null,
+        text: b.text === STATEMENT.replace('\n', ' ') ? STATEMENT : b.text,
+      });
+      return { tip: fit(old.tip), foot: fit(old.foot) };
+    }
+  } catch {
+    /* no storage, or nothing usable in it */
+  }
+  return DEFAULT_BLOCKS;
+}
+const isTyping = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+const isPercent = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 100;
+/** canvas sizes to start from, in design px, each in its usual orientation. Paper at 96 px an inch,
+ * as browsers print */
+const PRESETS = {
+  web: { name: 'Web · 1280 × 832', w: 1280, h: 832 },
+  laptop: { name: 'Laptop · 1440 × 900', w: 1440, h: 900 },
+  hd: { name: 'HD · 1920 × 1080', w: 1920, h: 1080 },
+  qhd: { name: 'QHD · 2560 × 1440', w: 2560, h: 1440 },
+  square: { name: 'Square · 1080 × 1080', w: 1080, h: 1080 },
+  post: { name: 'Post · 1080 × 1350', w: 1080, h: 1350 },
+  a4: { name: 'A4', w: 794, h: 1123 },
+  a3: { name: 'A3', w: 1123, h: 1587 },
+  letter: { name: 'Letter', w: 816, h: 1056 },
+  tabloid: { name: 'Tabloid', w: 1056, h: 1632 },
+} as const;
+type Preset = keyof typeof PRESETS;
+const PRESET_OPTIONS = Object.entries(PRESETS).map(([k, p]) => [k as Preset | 'custom', p.name] as const);
+/** the preset the canvas is, in either orientation */
+const presetOf = (c: Size): Preset | 'custom' =>
+  (Object.keys(PRESETS) as Preset[]).find((k) => {
+    const p = PRESETS[k];
+    return (p.w === c.w && p.h === c.h) || (p.w === c.h && p.h === c.w);
+  }) ?? 'custom';
+const ORIENTATIONS = [
+  ['portrait', 'Portrait'],
+  ['landscape', 'Landscape'],
+] as const;
+
+const MONOGRAM_LINES = [
+  ['compact', 'Compact'],
+  ['stretched', 'Stretched'],
+] as const;
+
+const oneOf =
+  <T extends string>(options: readonly (readonly [T, string])[]) =>
+  (v: unknown): v is T =>
+    options.some(([o]) => o === v);
+const isCanvas = (v: unknown): v is Size => {
+  const s = v as Size;
+  const ok = (n: unknown) => typeof n === 'number' && n >= CANVAS_MIN && n <= CANVAS_MAX;
+  return typeof v === 'object' && v !== null && ok(s.w) && ok(s.h);
+};
+
+export function Studio() {
+  const [logo, setLogo] = usePersistentState<Logo>('fejer-brand.logo-kind', 'wordmark', oneOf(LOGOS));
+  const [blocks, setBlocks] = usePersistentState('fejer-brand.blocks.v2', startingBlocks, isBlocks);
+  const changeBlock = (slot: Slot, change: Partial<TextSlot>) =>
+    setBlocks((bs) => ({ ...bs, [slot]: { ...bs[slot], ...change } }));
+  const [gridShown, setGridShown] = usePersistentState('fejer-brand.grid', false, isBool);
+
+  // Shift+G shows and hides the grid, as on web-1
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyG' || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || e.repeat || isTyping(e.target)) return;
+      e.preventDefault();
+      setGridShown((g) => !g);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [setGridShown]);
+  const [monogramLine, setMonogramLine] = usePersistentState<MonogramLine>(
+    'fejer-brand.monogram-line',
+    'compact',
+    oneOf(MONOGRAM_LINES),
+  );
+  const [canvas, setCanvas] = usePersistentState<Size>('fejer-brand.canvas', DEFAULT_CANVAS, isCanvas);
+  // the line's opacity, 0–100 %
+  const [lineOpacity, setLineOpacity] = usePersistentState('fejer-brand.line-opacity', 100, isPercent);
+  // and whether it's shown at all: hiding it keeps its opacity for when it comes back
+  const [lineShown, setLineShown] = usePersistentState('fejer-brand.line-shown', true, isBool);
+
+  // undo and redo cover the board: which logo, its blocks or line, and the canvas size (not the grid,
+  // which is a view of it)
+  const apply = useCallback(
+    (d: { logo: Logo; blocks: Record<Slot, TextSlot>; monogramLine: MonogramLine; canvas: Size; lineOpacity: number; lineShown: boolean }) => {
+      setLogo(d.logo);
+      setBlocks(d.blocks);
+      setMonogramLine(d.monogramLine);
+      setCanvas(d.canvas);
+      setLineOpacity(d.lineOpacity);
+      setLineShown(d.lineShown);
+    },
+    [setLogo, setBlocks, setMonogramLine, setCanvas, setLineOpacity, setLineShown],
+  );
+  const history = useHistory({ logo, blocks, monogramLine, canvas, lineOpacity, lineShown }, apply);
+  const { undo, redo } = history;
+  const preset = presetOf(canvas);
+
+  // ⌘Z undoes, ⇧⌘Z (or Ctrl+Y) redoes; while typing, they're the text's own
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod || e.altKey || isTyping(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if ((k === 'z' && e.shiftKey) || (k === 'y' && e.ctrlKey && !e.metaKey)) {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo]);
+
+  return (
+    <>
+      <Workspace canvas={canvas} onCanvasChange={setCanvas}>
+        {(size) => (
+          // the line's opacity reaches the line through a CSS variable, on screen and in the export
+          <div style={{ display: 'contents', '--line-opacity': lineShown ? lineOpacity / 100 : 0 } as CSSProperties}>
+            {logo === 'wordmark' ? (
+              <LogoArt blocks={blocks} onBlockChange={changeBlock} size={size} />
+            ) : (
+              <MonogramArt line={monogramLine} size={size} />
+            )}
+            {gridShown && <CanvasGrid width={size.w} />}
+          </div>
+        )}
+      </Workspace>
+      <ControlPanel
+        header={<HistoryButtons onUndo={undo} onRedo={redo} canUndo={history.canUndo} canRedo={history.canRedo} />}
+      >
+        <PanelSection title="Page" />
+        <SelectRow
+          label="Size"
+          // a size dragged or typed by hand shows as Custom
+          options={preset === 'custom' ? [['custom', `Custom · ${Math.round(canvas.w)} × ${Math.round(canvas.h)}`], ...PRESET_OPTIONS] : PRESET_OPTIONS}
+          value={preset}
+          onChange={(k) => {
+            if (k !== 'custom') setCanvas({ w: PRESETS[k].w, h: PRESETS[k].h });
+          }}
+        />
+        <SegmentedRow
+          label="Orientation"
+          options={ORIENTATIONS}
+          value={canvas.w > canvas.h ? 'landscape' : 'portrait'}
+          // turning it swaps the sides; a square stays as it is
+          onChange={(o) => {
+            if ((o === 'landscape') !== canvas.w > canvas.h && canvas.w !== canvas.h) setCanvas({ w: canvas.h, h: canvas.w });
+          }}
+        />
+
+        <PanelSection title="Logo" />
+        <SegmentedRow label="Version" options={LOGOS} value={logo} onChange={setLogo} />
+
+        <PanelSection title="Line" />
+        {logo === 'monogram' && (
+          <SegmentedRow label="Length" options={MONOGRAM_LINES} value={monogramLine} onChange={setMonogramLine} />
+        )}
+        <ScrubRow
+          label="Opacity"
+          value={lineOpacity}
+          onChange={setLineOpacity}
+          min={0}
+          max={100}
+          unit="%"
+          before={
+            <IconToggle
+              on={lineShown}
+              onChange={setLineShown}
+              icon={<EyeIcon off={!lineShown} />}
+              title={lineShown ? 'Hide the line' : 'Show the line'}
+            />
+          }
+        />
+
+        <PanelSection title="Guides" />
+        <IconToggleRow
+          label="Grid"
+          on={gridShown}
+          onChange={setGridShown}
+          icon={<GridIcon />}
+          title={gridShown ? 'Hide the grid (⇧G)' : 'Show the grid (⇧G)'}
+        />
+
+        <PanelSection title="Export" />
+        <ExportRows />
+      </ControlPanel>
+    </>
+  );
+}
