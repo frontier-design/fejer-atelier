@@ -145,16 +145,18 @@ const ORIENTATIONS = [
 ] as const;
 
 /** the line's three weights: Thin, the brand's hairline (a pixel on screen at any zoom, as the line
- * always was); Regular, a touch heavier; Bold, the heaviest, what Regular was */
+ * always was); Regular, 1.25 px; Bold, 1.5 px, the heaviest */
 const LINE_WEIGHTS = [
   ['thin', <LineWeightIcon weight="thin" />, 'Thin: the hairline'],
-  ['regular', <LineWeightIcon weight="regular" />, 'Regular'],
-  ['bold', <LineWeightIcon weight="bold" />, 'Bold'],
+  ['regular', <LineWeightIcon weight="regular" />, 'Regular: 1.25 px'],
+  ['bold', <LineWeightIcon weight="bold" />, 'Bold: 1.5 px'],
 ] as const;
 type LineWeight = (typeof LINE_WEIGHTS)[number][0];
-/** each weight's width in the page's px, when the page is shown at full size */
-const LINE_WIDTH: Record<LineWeight, string> = { thin: '0.5px', regular: '0.75px', bold: '1px' };
-/** and the least each is drawn on screen, so they stay apart when the page is zoomed out */
+/** each weight's width: Thin the hairline; Regular 1.25 px; Bold 1.5 px, the Regular the weights first
+ * had. In the page's px, as it's exported at full size */
+const LINE_WIDTH: Record<LineWeight, string> = { thin: '0.5px', regular: '1.25px', bold: '1.5px' };
+/** and the least each is drawn on screen, the same, so they keep those widths however far the page
+ * is zoomed out */
 const LINE_MIN: Record<LineWeight, string> = { thin: '1px', regular: '1.25px', bold: '1.5px' };
 const MONOGRAM_LINES = [
   ['compact', 'Compact'],
