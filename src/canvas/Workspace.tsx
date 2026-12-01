@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useElementSize } from '../hooks/useElementSize';
+import { evalMath } from '../panel/math';
 import { pointerDrag } from './pointerDrag';
 import type { Size } from '../logo/layout';
 import './Workspace.css';
@@ -107,14 +108,15 @@ function DimReadout({ axis, value, onCommit }: { axis: 'w' | 'h'; value: number;
   const finish = (raw: string) => {
     setEditing(false);
     if (cancelled.current) return;
-    const v = Math.round(parseFloat(raw));
+    // a number, or a sum: 1080/2, *2, (1920-40)/2…
+    const v = Math.round(evalMath(raw, shown) ?? NaN);
     if (Number.isFinite(v) && v > 0 && v !== shown) onCommit(clamp(v, CANVAS_MIN, CANVAS_MAX));
   };
 
   return (
     <span
       className={`dim dim-${axis}`}
-      title="Double-click to type a size"
+      title="Double-click to type a size, or a sum: 1080/2, *2, +100"
       onDoubleClick={() => {
         cancelled.current = false;
         setEditing(true);
@@ -122,9 +124,8 @@ function DimReadout({ axis, value, onCommit }: { axis: 'w' | 'h'; value: number;
     >
       {editing ? (
         <input
-          type="number"
-          min={CANVAS_MIN}
-          max={CANVAS_MAX}
+          type="text"
+          inputMode="decimal"
           defaultValue={shown}
           autoFocus
           aria-label={axis === 'w' ? 'Canvas width' : 'Canvas height'}

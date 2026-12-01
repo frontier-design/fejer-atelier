@@ -1,5 +1,6 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { pointerDrag } from '../canvas/pointerDrag';
+import { evalMath } from './math';
 import './ScrubInput.css';
 
 interface ScrubInputProps {
@@ -57,7 +58,8 @@ export function ScrubInput({ label, value, onChange, min, max, unit, mixed = fal
 
   const commit = () => {
     if (draft === null) return;
-    const v = parseFloat(draft);
+    // a number, or a sum: 17*2, /2, +4…
+    const v = evalMath(draft, value) ?? NaN;
     if (Number.isFinite(v)) set(v);
     setDraft(null);
   };
@@ -69,7 +71,7 @@ export function ScrubInput({ label, value, onChange, min, max, unit, mixed = fal
         ref={inputRef}
         className="scrub-input"
         type="text"
-        inputMode="numeric"
+        inputMode="decimal"
         aria-label={label || undefined}
         value={shownText}
         // as wide as what it shows, so 3.00 s or 100 % fits, not cut off at three characters
