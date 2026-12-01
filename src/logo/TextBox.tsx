@@ -1,9 +1,10 @@
-import { useEffect, type PointerEvent as ReactPointerEvent } from 'react';
+import { useLayoutEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { pageScale, pointerDrag } from '../canvas/pointerDrag';
 import { useElementSize } from '../hooks/useElementSize';
 import { EditableText } from './EditableText';
 import { GRID, type Box, type Size } from './layout';
 import type { TextStyle } from './LogoArt';
+import { lineAt, measureLines, type Rise } from './riseLines';
 
 interface TextBoxProps {
   box: Box | undefined;
@@ -15,6 +16,8 @@ interface TextBoxProps {
   textSize: number;
   /** faded, 0–1, while an animation brings it in or takes it out */
   opacity?: number;
+  /** an animation bringing it in or taking it out: line by line, as web-1's text */
+  rise?: Rise | null;
   onText: (text: string) => void;
   /** where a handle drag has taken a side (left or right), across the canvas in design px; the owner
    * snaps it to a column edge */
@@ -45,9 +48,24 @@ interface TextBoxProps {
 /** a text box on the canvas: click to select it, double-click to edit. It fits its text until a side's
  * handle is dragged (there's one each side), which sets its width in columns; double-clicking a handle
  * fits it again */
-export function TextBox({ box, text, textStyle, hyphens, textSize, opacity = 1, onText, onEdge, onSize, width, maxWidth, selected, onSelect, onFit, editNow, slot, primary, onDragStart, onDragEnd }: TextBoxProps) {
+export function TextBox({ box, text, textStyle, hyphens, textSize, opacity = 1, rise = null, onText, onEdge, onSize, width, maxWidth, selected, onSelect, onFit, editNow, slot, primary, onDragStart, onDragEnd }: TextBoxProps) {
   const [ref, size] = useElementSize<HTMLParagraphElement>();
-  useEffect(() => onSize(size), [size, onSize]);
+  // before the frame is drawn, so a block that has just appeared is laid out with its size at once
+  useLayoutEffect(() => onSize(size), [size, onSize]);
+
+  // coming in or going out: the lines it's set in, each drawn in its own mask over the text (which
+  // stays, unseen, to hold the layout); measured afresh whenever the setting changes
+  const [lines, setLines] = useState<{ text: string[]; x: number; y: number } | null>(null);
+  const rising = rise !== null;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!rising || !el) {
+      setLines(null);
+      return;
+    }
+    setLines({ text: measureLines(el), x: el.offsetLeft, y: el.offsetTop });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the ref is read, not watched
+  }, [rising, text, textStyle, hyphens, textSize, width, maxWidth, size.w]);
 
   const drag = (side: 'left' | 'right') => (down: ReactPointerEvent<HTMLDivElement>) => {
     if (down.button !== 0) return;
@@ -99,12 +117,30 @@ export function TextBox({ box, text, textStyle, hyphens, textSize, opacity = 1, 
       <EditableText
         textRef={ref}
         className={`logo-text-in type-${textStyle}${hyphens ? ' is-hyphenated' : ''}`}
-        style={{ fontSize: textSize }}
+        style={{ fontSize: textSize, visibility: rise && lines ? 'hidden' : undefined }}
         value={text}
         onChange={onText}
         placeholder="Text"
         editNow={editNow}
       />
+      {rise && lines && (
+        <div
+          className={`text-lines type-${textStyle}`}
+          style={{ fontSize: textSize, transform: `translate(${lines.x}px, ${lines.y}px)` }}
+          aria-hidden="true"
+        >
+          {lines.text.map((line, i) => {
+            const at = lineAt(i, lines.text.length, rise);
+            return (
+              <span key={i} className="ln">
+                <span className="ln-in" style={{ transform: `translate3d(0, ${(1 - at.y) * 110}%, 0)`, opacity: at.o } as CSSProperties}>
+                  {line}
+                </span>
+              </span>
+            );
+          })}
+        </div>
+      )}
       {(['left', 'right'] as const).map((side) => (
         <div
           key={side}

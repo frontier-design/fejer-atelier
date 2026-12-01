@@ -1,12 +1,15 @@
 // Keyframe animation. A keyframe is the page as it was saved at a moment (its size, text, pictures,
 // the line's frame and its look); playing runs from one to the next. In between, what's in both moves:
 // pictures and free text slide and resize, type sizes ease, the line's frame and opacity ease (and the
-// line, laid out live from all that, follows), on the brand's easing curve; what's in only one fades
-// in or out. Choices that can't
+// line, laid out live from all that, follows), on the brand's easing curve. A picture in only one
+// comes in (or goes out) as web-1's do, a mask opening from its bottom-left corner to the top right;
+// text in only one rises in line by line, as web-1's does, and the line, shown in only one, draws out from its bottom-left end
+// (or back into it). Choices that can't
 // be in between (a style, a weight, what a block says) switch halfway.
 
 import type { TextSlot } from '../logo/LogoArt';
 import { ease as brandEase } from '../motion/ease';
+import type { Rise } from '../logo/riseLines';
 import { defaultFrame, imageRect, textPlace, type FreeText, type ImageBlock, type Rect, type Size, type Slot } from '../logo/layout';
 
 /** the part of the design a keyframe holds */
@@ -18,6 +21,10 @@ export interface AnimState {
   lineOpacity: number;
   lineShown: boolean;
   lineWeight: string;
+  /** the type and line's colour, 'black' or 'white'; missing in keyframes made before it: black */
+  ink?: string;
+  /** the F/A monogram's line, 'compact' or 'stretched'; missing in keyframes made before it: compact */
+  monogramLine?: string;
   /** the page's size; missing in keyframes made before it was animated (the page's own size then) */
   canvas?: Size;
 }
@@ -36,11 +43,28 @@ export interface Pose {
   textPos: Record<string, { x: number; y: number }>;
   /** type size by block ('tip', 'foot', or a free block's id) */
   textSize: Record<string, number>;
-  /** how far each thing has faded in, 0–1, by id (pictures, free text, 'tip', 'foot') */
+  /** how far each thing has faded in, 0–1, by id (free text, 'tip', 'foot'): everything in both, 1 */
   alpha: Record<string, number>;
+  /** how far each picture or text block coming in or going out is uncovered, 0–1, by id ('tip' and
+   * 'foot' for the line's ends): as web-1's pictures, a mask opening out of its bottom-left corner to
+   * the top right (and closing back into it) */
+  mask: Record<string, number>;
+  /** the blocks at the line's ends on in each keyframe, and how far (eased) it is from one to the
+   * other: the line's layout eases between the two */
+  ends: { a: Slot[]; b: Slot[]; k: number };
+  /** each text block coming in or going out ('tip', 'foot', or a free block's id): line by line */
+  rise: Record<string, Rise>;
+  /** each picture's overlay darkness on the way, 0–100, by id */
+  dim: Record<string, number>;
   frameRect: Rect;
   /** the line's opacity, 0–1 */
   lineOpacity: number;
+  /** how much of the line is drawn, out from its bottom-left end, 0–1 */
+  lineDrawn: number;
+  /** how far the type and line have gone from black to white, 0–1 */
+  ink: number;
+  /** how far the F/A monogram has gone from compact to stretched, 0–1 */
+  stretch: number;
   /** the page's size on the way */
   canvas: Size;
 }
@@ -80,7 +104,7 @@ export function poseAt(keys: Keyframe[], t: number, size: Size, loop = false): P
   const back = returnOf(ks);
   if (loop && ks.length > 1 && t > end) {
     const raw = Math.min((t - end) / back, 1);
-    return between(ks[ks.length - 1].state, ks[0].state, ease(raw), size);
+    return between(ks[ks.length - 1].state, ks[0].state, ease(raw), size, { elapsed: t - end, length: back });
   }
   let a = ks[0];
   let b = ks[0];
@@ -91,16 +115,23 @@ export function poseAt(keys: Keyframe[], t: number, size: Size, loop = false): P
     b = ks[i];
   }
   const raw = b.time > a.time ? (t - a.time) / (b.time - a.time) : 0;
-  return between(a.state, b.state, ease(Math.min(Math.max(raw, 0), 1)), size);
+  return between(a.state, b.state, ease(Math.min(Math.max(raw, 0), 1)), size, {
+    elapsed: Math.min(Math.max(t - a.time, 0), b.time - a.time),
+    length: b.time - a.time,
+  });
 }
 
-function between(A: AnimState, B: AnimState, k: number, fallback: Size): Pose {
+/** two keyframes `k` of the way (eased) from one to the other, `seg` the time between them */
+function between(A: AnimState, B: AnimState, k: number, fallback: Size, seg: { elapsed: number; length: number }): Pose {
   // each keyframe laid out on its own page, then eased from one to the other
   const sa = A.canvas ?? fallback;
   const sb = B.canvas ?? fallback;
   const canvas = { w: Math.round(lerp(sa.w, sb.w, k)), h: Math.round(lerp(sa.h, sb.h, k)) };
   const pick = <T>(x: T, y: T) => (k < 0.5 ? x : y);
   const alpha: Record<string, number> = {};
+  const mask: Record<string, number> = {};
+  const dim: Record<string, number> = {};
+  const rise: Record<string, Rise> = {};
   const imageRects: Record<string, Rect> = {};
   const textPos: Record<string, { x: number; y: number }> = {};
   const textSize: Record<string, number> = {};
@@ -112,12 +143,14 @@ function between(A: AnimState, B: AnimState, k: number, fallback: Size): Pose {
     const ib = B.images.find((i) => i.id === id);
     if (ia && ib) {
       imageRects[id] = lerpRect(imageRect(sa, ia), imageRect(sb, ib), k);
+      dim[id] = lerp(ia.dim ?? 0, ib.dim ?? 0, k);
       alpha[id] = 1;
       return pick(ia, ib);
     }
     const only = (ia ?? ib)!;
     imageRects[id] = imageRect(ia ? sa : sb, only);
-    alpha[id] = ia ? 1 - k : k;
+    // coming in, it's uncovered from its bottom-left corner; going out, covered back into it
+    mask[id] = ia ? 1 - k : k;
     return only;
   });
 
@@ -138,7 +171,8 @@ function between(A: AnimState, B: AnimState, k: number, fallback: Size): Pose {
     const p = textPlace(ta ? sa : sb, only);
     textPos[id] = { x: p.x, y: p.y };
     textSize[id] = only.size ?? 17;
-    alpha[id] = ta ? 1 - k : k;
+    alpha[id] = 1;
+    rise[id] = { ...seg, out: !!ta };
     return only;
   });
 
@@ -147,22 +181,43 @@ function between(A: AnimState, B: AnimState, k: number, fallback: Size): Pose {
   for (const s of ['tip', 'foot'] as Slot[]) {
     const ba = A.blocks[s];
     const bb = B.blocks[s];
-    blocks[s] = { ...pick(ba, bb), on: ba.on || bb.on };
-    alpha[s] = ba.on && bb.on ? 1 : ba.on ? 1 - k : bb.on ? k : 0;
+    // one coming in or going out is the one that's on, its text and width, throughout; one on in both
+    // switches what can't be in between halfway
+    blocks[s] = ba.on !== bb.on ? { ...(ba.on ? ba : bb), on: true } : { ...pick(ba, bb), on: ba.on };
+    alpha[s] = ba.on || bb.on ? 1 : 0;
+    if (ba.on !== bb.on) rise[s] = { ...seg, out: ba.on };
     textSize[s] = ba.on && bb.on ? lerp(ba.size ?? 17, bb.size ?? 17, k) : ((ba.on ? ba : bb).size ?? 17);
   }
 
   const fa = imageRect(sa, A.frame ?? defaultFrame(sa));
   const fb = imageRect(sb, B.frame ?? defaultFrame(sb));
   const op = (s: AnimState) => (s.lineShown ? s.lineOpacity / 100 : 0);
+  // the line coming in draws out from its bottom-left end at its full opacity, and going out draws
+  // back into it; one there throughout eases its opacity
+  const oa = op(A);
+  const ob = op(B);
+  const appears = oa === 0 && ob > 0;
+  const goes = oa > 0 && ob === 0;
   return {
     state: { ...pick(A, B), blocks, texts, images },
     imageRects,
     textPos,
     textSize,
     alpha,
+    mask,
+    ends: { a: (['tip', 'foot'] as Slot[]).filter((s) => A.blocks[s].on), b: (['tip', 'foot'] as Slot[]).filter((s) => B.blocks[s].on), k },
+    rise,
+    dim,
     frameRect: lerpRect(fa, fb, k),
-    lineOpacity: lerp(op(A), op(B), k),
+    lineOpacity: appears ? ob : goes ? oa : lerp(oa, ob, k),
+    lineDrawn: appears ? k : goes ? 1 - k : 1,
+    ink: lerp(A.ink === 'white' ? 1 : 0, B.ink === 'white' ? 1 : 0, k),
+    // a keyframe made before it was kept takes the other's
+    stretch: lerp(
+      (A.monogramLine ?? B.monogramLine) === 'stretched' ? 1 : 0,
+      (B.monogramLine ?? A.monogramLine) === 'stretched' ? 1 : 0,
+      k,
+    ),
     canvas,
   };
 }

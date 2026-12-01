@@ -9,8 +9,15 @@ const FORMATS: [Format, string][] = [
   ['jpeg', 'JPEG'],
   ['svg', 'SVG'],
   ['pdf', 'PDF'],
-  ['mp4', 'MP4 (animation)'],
+  ['mp4', 'Video (animation)'],
 ];
+/** what's behind the page in a PNG or a video: the paper, or nothing */
+const BACKGROUNDS = [
+  ['paper', 'Paper'],
+  ['transparent', 'Transparent'],
+] as const;
+type Background = (typeof BACKGROUNDS)[number][0];
+const isBackground = (v: unknown): v is Background => BACKGROUNDS.some(([b]) => b === v);
 const SCALES = [1, 2, 3, 4];
 const SCALE_OPTIONS = SCALES.map((n) => [String(n), `${n}×`] as const);
 const isFormat = (v: unknown): v is Format => FORMATS.some(([f]) => f === v);
@@ -20,22 +27,37 @@ const isScale = (v: unknown): v is number => SCALES.includes(v as number);
  * The export rows: the kind of file, a scale for the images and the video, and the button that saves
  * it. MP4 is offered once there's an animation to play (two keyframes); `onVideo` renders it.
  */
-export function ExportRows({ onVideo, progress }: { onVideo?: (scale: number) => Promise<void>; progress?: string | null }) {
+export function ExportRows({
+  onVideo,
+  progress,
+}: {
+  /** renders the animation; transparent, it comes back as WebM with alpha, or where the browser can't
+   * encode that, a zip of PNG frames: the file's extension says which */
+  onVideo?: (scale: number, transparent: boolean) => Promise<string | undefined>;
+  progress?: string | null;
+}) {
   const [stored, setFormat] = usePersistentState<Format>('fejer-brand.export-format', 'png', isFormat);
   const [scale, setScale] = usePersistentState('fejer-brand.export-scale', 2, isScale);
+  const [background, setBackground] = usePersistentState<Background>('fejer-brand.export-background', 'paper', isBackground);
   const [busy, setBusy] = useState(false);
   const formats = onVideo ? FORMATS : FORMATS.filter(([f]) => f !== 'mp4');
   // MP4 chosen before, but no animation now: back to PNG
   const format: Format = stored === 'mp4' && !onVideo ? 'png' : stored;
   const raster = format === 'png' || format === 'jpeg' || format === 'mp4';
+  // only a PNG or a video can be without its paper
+  const canClear = format === 'png' || format === 'mp4';
+  const transparent = canClear && background === 'transparent';
 
   const run = async () => {
     const art = document.querySelector<HTMLElement>('.workspace .art');
     if (!art || busy) return;
     setBusy(true);
     try {
-      if (format === 'mp4') await onVideo!(scale);
-      else await exportCanvas(art, format, scale, 'fejer-atelier');
+      if (format === 'mp4') {
+        const ext = await onVideo!(scale, transparent);
+        if (ext?.endsWith('zip'))
+          window.alert('This browser can’t encode a WebM video, so the transparent video was saved as a zip of transparent PNG frames (30 a second). Editing apps (After Effects, Premiere, Resolve) import them as an image sequence.');
+      } else await exportCanvas(art, format, scale, 'fejer-atelier', transparent);
     } catch (e) {
       console.error(e);
       window.alert(e instanceof Error && e.message ? e.message : 'The export failed. See the console for why.');
@@ -48,9 +70,16 @@ export function ExportRows({ onVideo, progress }: { onVideo?: (scale: number) =>
     <>
       <SelectRow label="File" options={formats} value={format} onChange={setFormat} />
       {/* SVG and PDF are vector: no scale to choose */}
+      {canClear && <SegmentedRow label="Background" options={BACKGROUNDS} value={background} onChange={setBackground} />}
       {raster && <SegmentedRow label="Scale" options={SCALE_OPTIONS} value={String(scale)} onChange={(v) => setScale(Number(v))} />}
       <button type="button" className="cp-button cp-wide" onClick={run} disabled={busy}>
-        {busy ? (progress ?? 'Exporting…') : `Export ${format === 'mp4' ? 'MP4' : FORMATS.find(([f]) => f === format)![1]}`}
+        {busy
+          ? (progress ?? 'Exporting…')
+          : format === 'mp4'
+            ? transparent
+              ? 'Export transparent video'
+              : 'Export MP4'
+            : `Export ${transparent ? 'transparent ' : ''}${FORMATS.find(([f]) => f === format)![1]}`}
       </button>
     </>
   );

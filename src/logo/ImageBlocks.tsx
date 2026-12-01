@@ -110,24 +110,31 @@ interface ImageBlocksProps {
   onPicture: (id: string, file: File) => void;
   /** Option-drag: a copy of the picture, to drag instead; returns the copy's id */
   onDuplicate: (img: ImageBlock) => string;
-  /** while an animation shows an in-between: where each picture is on the way, and how far faded in */
+  /** while an animation shows an in-between: where each picture is on the way, and how far it's
+   * uncovered (coming in or going out) */
   rectFor?: (img: ImageBlock) => Rect;
-  alphaFor?: (img: ImageBlock) => number;
+  maskFor?: (img: ImageBlock) => number;
+  /** and how dark its overlay is on the way, 0–100 */
+  dimFor?: (img: ImageBlock) => number;
 }
 
-/** the pictures on the page: press one to select it, drag it to move it */
-export function ImageBlocks({ size, images, onChange, onDragEnd, selected, onSelect, onPicture, onDuplicate, rectFor, alphaFor }: ImageBlocksProps) {
+/** the pictures on the page: press one to select it, drag it to move it. A background is drawn first,
+ * behind the rest, and stays put */
+export function ImageBlocks({ size, images, onChange, onDragEnd, selected, onSelect, onPicture, onDuplicate, rectFor, maskFor, dimFor }: ImageBlocksProps) {
+  const shades = new Map(images.map((img, i) => [img.id, SHADES[i % SHADES.length]]));
+  const drawn = [...images.filter((i) => i.background), ...images.filter((i) => !i.background)];
   return (
     <>
-      {images.map((img, i) => (
+      {drawn.map((img) => (
         <Picture
           key={img.id}
           size={size}
           img={img}
-          others={images.filter((o) => o.id !== img.id)}
-          shade={SHADES[i % SHADES.length]}
+          others={images.filter((o) => o.id !== img.id && !o.background)}
+          shade={shades.get(img.id)!}
           rect={rectFor?.(img)}
-          alpha={alphaFor?.(img) ?? 1}
+          mask={maskFor?.(img) ?? 1}
+          dim={dimFor?.(img) ?? img.dim ?? 0}
           selected={selected === img.id}
           onSelect={() => onSelect(img.id)}
           onChange={(id, next) => onChange(id, next, ['top', 'middle', 'bottom'])}
@@ -162,7 +169,8 @@ function Picture({
   others,
   shade,
   rect,
-  alpha,
+  mask,
+  dim,
   selected,
   onSelect,
   onChange,
@@ -175,7 +183,10 @@ function Picture({
   others: ImageBlock[];
   shade: string;
   rect?: Rect;
-  alpha: number;
+  /** uncovered from the bottom-left corner, 0–1 (web-1's picture mask) */
+  mask: number;
+  /** its overlay's darkness, 0–100 % */
+  dim: number;
   selected: boolean;
   onSelect: () => void;
   onChange: (id: string, next: ImageBlock) => void;
@@ -190,12 +201,22 @@ function Picture({
   const dragged = useRef(false);
   return (
     <div
-      className={`image-block${selected ? ' is-selected' : ''}${url ? ' has-picture' : ''}`}
+      className={`image-block${selected ? ' is-selected' : ''}${url ? ' has-picture' : ''}${img.background ? ' is-background' : ''}`}
       data-image={img.id}
-      style={{ transform: `translate(${r.x}px, ${r.y}px)`, width: r.w, height: r.h, background: shade, opacity: alpha < 1 ? alpha : undefined }}
+      // coming in or going out: web-1's mask, open from the bottom-left corner as far as `mask`
+      data-mask={mask < 1 ? mask : undefined}
+      style={{
+        transform: `translate(${r.x}px, ${r.y}px)`,
+        width: r.w,
+        height: r.h,
+        background: shade,
+        clipPath: mask < 1 ? `inset(${(1 - mask) * 100}% ${(1 - mask) * 100}% 0 0)` : undefined,
+      }}
       onPointerDown={(down) => {
         // anywhere on it, the Add picture button included, a press selects it and a drag moves it
         onSelect();
+        // a background fills the page: there's nowhere to move it
+        if (img.background) return;
         // with Option, the drag leaves the picture where it is and moves a copy, made once it moves
         const copy = down.altKey;
         let target: string | null = copy ? null : img.id;
@@ -229,6 +250,8 @@ function Picture({
       }}
     >
       {url && <img src={url} alt="" draggable={false} />}
+      {/* the overlay darkening it, read by the export too */}
+      {dim > 0 && <div className="image-dim" data-dim={dim / 100} style={{ opacity: dim / 100 }} />}
       {!url && (
         <button
           type="button"

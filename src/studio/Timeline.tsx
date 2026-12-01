@@ -75,6 +75,29 @@ export function Timeline(props: TimelineProps) {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+  // Delete (or Backspace) deletes the picked keyframes, while the timeline was the last thing pressed,
+  // so a Delete meant for something on the page doesn't take keyframes with it
+  const pressedHere = useRef(false);
+  const { onDelete } = props;
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      pressedHere.current = !!boxRef.current?.contains(e.target as Node);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (!pressedHere.current || !selected.length) return;
+      e.preventDefault();
+      onDelete();
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [selected, onDelete]);
   const move = (down: ReactPointerEvent<HTMLDivElement>) => {
     if ((down.target as Element).closest('button, .tl-track, .scrub, .tl-edge')) return;
     const from = pos;
@@ -243,7 +266,7 @@ export function Timeline(props: TimelineProps) {
           onClick={props.onDelete}
           disabled={!selected.length}
           aria-label="Delete the keyframes"
-          title={selected.length > 1 ? `Delete the ${selected.length} keyframes` : 'Delete the keyframe'}
+          title={selected.length > 1 ? `Delete the ${selected.length} keyframes (Delete)` : 'Delete the keyframe (Delete)'}
         >
           <TrashIcon />
         </button>

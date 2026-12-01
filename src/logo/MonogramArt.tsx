@@ -13,6 +13,8 @@ interface MonogramArtProps {
   size: Size;
   letters: Record<MonogramLetterKey, MonogramLetter>;
   onLetterChange: (key: MonogramLetterKey, change: Partial<MonogramLetter>) => void;
+  /** while an animation shows an in-between: how far it is from compact (0) to stretched (1) */
+  stretch?: number;
 }
 
 const KEYS: MonogramLetterKey[] = ['f', 'a'];
@@ -27,11 +29,12 @@ const same = <T,>(xs: T[]) => (xs.every((x) => x === xs[0]) ? xs[0] : null);
  * letters are text like any other block: click one (Shift for both) for the same panel of style and
  * size, double-click to change what it says. They can't be removed: the monogram needs both.
  */
-export function MonogramArt({ line, size, letters, onLetterChange }: MonogramArtProps) {
+export function MonogramArt({ line, size, letters, onLetterChange, stretch: posed }: MonogramArtProps) {
   const [fRef, f] = useElementSize<HTMLParagraphElement>();
   const [aRef, a] = useElementSize<HTMLParagraphElement>();
   const refs = { f: fRef, a: aRef };
-  const stretch = useTween(line === 'stretched' ? 1 : 0);
+  const tweened = useTween(line === 'stretched' ? 1 : 0);
+  const stretch = posed ?? tweened;
   const m = layoutMonogram(stretch, size, f, a);
   const hidden = f.w === 0 || a.w === 0 ? 'hidden' : undefined;
 

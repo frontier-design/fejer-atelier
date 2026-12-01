@@ -11,7 +11,7 @@ import { LOGO_TEXT, LogoArt, type TextSlot } from '../logo/LogoArt';
 import { MonogramArt } from '../logo/MonogramArt';
 import { SLOTS, type FreeText, type ImageBlock, type Size, type Slot } from '../logo/layout';
 import { DEFAULT_LETTERS, type MonogramLetter, type MonogramLetterKey, type MonogramLine } from '../logo/monogram';
-import { EyeIcon, GridIcon, LineWeightIcon, OpenIcon, SaveIcon, TimelineIcon } from '../panel/icons';
+import { EyeIcon, GridIcon, InkIcon, LineWeightIcon, OpenIcon, SaveIcon, TimelineIcon } from '../panel/icons';
 import { chooseDesign, openDesign, saveDesign } from './designFile';
 import { ControlPanel, HistoryButtons, IconToggle, IconToggleRow, PanelSection, ScrubRow, SegmentedRow, SelectRow } from '../panel/ControlPanel';
 import { ExportRows } from '../panel/ExportRow';
@@ -158,6 +158,17 @@ const LINE_WIDTH: Record<LineWeight, string> = { thin: '0.5px', regular: '1.25px
 /** and the least each is drawn on screen, the same, so they keep those widths however far the page
  * is zoomed out */
 const LINE_MIN: Record<LineWeight, string> = { thin: '1px', regular: '1.25px', bold: '1.5px' };
+/** the type and the line together: black, or white (over a dark picture) */
+const INKS = [
+  ['black', <InkIcon />, 'Black type and line'],
+  ['white', <InkIcon white />, 'White type and line'],
+] as const;
+type Ink = (typeof INKS)[number][0];
+/** the colour between black (0) and white (1), as an animation passes from one to the other */
+const inkColor = (w: number) => {
+  const c = Math.round(33 + (255 - 33) * Math.min(Math.max(w, 0), 1));
+  return `rgb(${c}, ${c}, ${c})`;
+};
 const MONOGRAM_LINES = [
   ['compact', 'Compact'],
   ['stretched', 'Stretched'],
@@ -211,6 +222,8 @@ export function Studio() {
   const [lineShown, setLineShown] = usePersistentState('fejer-brand.line-shown', true, isBool);
   // and its weight, in the page's px
   const [lineWeight, setLineWeight] = usePersistentState<LineWeight>('fejer-brand.line-weight.v2', 'thin', oneOf(LINE_WEIGHTS));
+  // and the type's and the line's colour
+  const [ink, setInk] = usePersistentState<Ink>('fejer-brand.ink', 'black', oneOf(INKS));
 
   // ---- the animation: keyframes of the page, a playhead, and whether it's playing or looping. A
   // keyframe picked on the timeline is the page itself (edits go into it); otherwise, with the
@@ -227,7 +240,7 @@ export function Studio() {
   // button shows how far it's got
   const [rendering, setRendering] = useState(false);
   const [videoProgress, setVideoProgress] = useState<string | null>(null);
-  const animState: AnimState = { blocks, texts, images, frame, lineOpacity, lineShown, lineWeight, canvas };
+  const animState: AnimState = { blocks, texts, images, frame, lineOpacity, lineShown, lineWeight, ink, monogramLine, canvas };
   const showKey = (k: Keyframe) => {
     setBlocks(k.state.blocks);
     setTexts(k.state.texts);
@@ -236,6 +249,8 @@ export function Studio() {
     setLineOpacity(k.state.lineOpacity);
     setLineShown(k.state.lineShown);
     if (oneOf(LINE_WEIGHTS)(k.state.lineWeight)) setLineWeight(k.state.lineWeight);
+    setInk(oneOf(INKS)(k.state.ink) ? k.state.ink : 'black');
+    if (oneOf(MONOGRAM_LINES)(k.state.monogramLine)) setMonogramLine(k.state.monogramLine);
     if (k.state.canvas && isCanvas(k.state.canvas)) setCanvas(k.state.canvas);
     setActiveKey(k.id);
     setTime(k.time);
@@ -270,18 +285,20 @@ export function Studio() {
       setPickedKeys([k.id]);
     }
   };
-  // a click on the page while it previews the animation picks the keyframe nearest the playhead, so
-  // the page can be edited again
+  // a click on the page while it previews the animation makes it editable again: on a keyframe, that
+  // keyframe; between keyframes, a new one at the playhead (of what's shown there), so what's changed
+  // next becomes that moment of the animation and doesn't overwrite another one
   useEffect(() => {
     if (!(timelineOn && !activeKey && keys.length > 0)) return;
     const onDown = (e: PointerEvent) => {
       if (!(e.target as Element).closest('.workspace .art')) return;
-      const k = nearestKey(timeRef.current);
-      if (k) {
-        setPlaying(false);
-        showKey(k);
-        setPickedKeys([k.id]);
-      }
+      setPlaying(false);
+      const t = timeRef.current;
+      const on = keys.find((k) => Math.abs(k.time - t) < 0.05);
+      if (on) {
+        showKey(on);
+        setPickedKeys([on.id]);
+      } else addKey();
     };
     window.addEventListener('pointerdown', onDown, true);
     return () => window.removeEventListener('pointerdown', onDown, true);
@@ -370,7 +387,7 @@ export function Studio() {
   const posing = (timelineOn || rendering) && !activeKey && keys.length > 0;
 
   /** the animation, first keyframe to last at 30 frames a second, to an MP4 */
-  const exportMp4 = async (scale: number) => {
+  const exportMp4 = async (scale: number, transparent: boolean) => {
     const art = document.querySelector<HTMLElement>('.workspace .art');
     const ks = sortKeys(keys);
     if (!art || ks.length < 2) return;
@@ -392,7 +409,8 @@ export function Studio() {
         new Promise<void>((r) => setTimeout(r, 120)),
       ]);
     try {
-      await exportVideo({
+      return await exportVideo({
+        transparent,
         art,
         frameSize: largestCanvas(ks, canvas),
         frames,
@@ -428,7 +446,7 @@ export function Studio() {
   // undo and redo cover the board: which logo, its blocks or line, and the canvas size (not the grid,
   // which is a view of it)
   const apply = useCallback(
-    (d: { logo: Logo; blocks: Record<Slot, TextSlot>; monogramLine: MonogramLine; canvas: Size; lineOpacity: number; lineShown: boolean; lineWeight: LineWeight; images: ImageBlock[]; texts: FreeText[]; frame: ImageBlock | null; letters: Record<MonogramLetterKey, MonogramLetter> }) => {
+    (d: { logo: Logo; blocks: Record<Slot, TextSlot>; monogramLine: MonogramLine; canvas: Size; lineOpacity: number; lineShown: boolean; lineWeight: LineWeight; ink: Ink; images: ImageBlock[]; texts: FreeText[]; frame: ImageBlock | null; letters: Record<MonogramLetterKey, MonogramLetter> }) => {
       setLogo(d.logo);
       setBlocks(d.blocks);
       setMonogramLine(d.monogramLine);
@@ -436,14 +454,15 @@ export function Studio() {
       setLineOpacity(d.lineOpacity);
       setLineShown(d.lineShown);
       setLineWeight(d.lineWeight);
+      setInk(d.ink);
       setImages(d.images);
       setTexts(d.texts);
       setFrame(d.frame);
       setLetters(d.letters);
     },
-    [setLogo, setBlocks, setMonogramLine, setCanvas, setLineOpacity, setLineShown, setLineWeight, setImages, setTexts, setFrame, setLetters],
+    [setLogo, setBlocks, setMonogramLine, setCanvas, setLineOpacity, setLineShown, setLineWeight, setInk, setImages, setTexts, setFrame, setLetters],
   );
-  const doc = { logo, blocks, monogramLine, canvas, lineOpacity, lineShown, lineWeight, images, texts, frame, letters };
+  const doc = { logo, blocks, monogramLine, canvas, lineOpacity, lineShown, lineWeight, ink, images, texts, frame, letters };
   const history = useHistory(doc, apply);
 
   // ---- designs as files: save the page to a .json file, open one to bring its design back (an
@@ -466,6 +485,8 @@ export function Studio() {
           lineOpacity: take(d.lineOpacity, isPercent, lineOpacity),
           lineShown: take(d.lineShown, isBool, lineShown),
           lineWeight: take(d.lineWeight, oneOf(LINE_WEIGHTS), lineWeight),
+          // a design saved before there was a choice: black
+          ink: take(d.ink ?? 'black', oneOf(INKS), ink),
           images: take(d.images, isImages, images),
           texts: take(d.texts, isTexts, texts),
           frame: take(d.frame, isFrame, frame),
@@ -546,10 +567,12 @@ export function Studio() {
           const shown = pose?.state ?? animState;
           const weight = oneOf(LINE_WEIGHTS)(shown.lineWeight) ? shown.lineWeight : lineWeight;
           const opacity = pose ? pose.lineOpacity : lineShown ? lineOpacity / 100 : 0;
+          const color = inkColor(pose ? pose.ink : ink === 'white' ? 1 : 0);
           return (
-          // the line's look reaches it through CSS variables, on screen and in the export
+          // the line's look reaches it through CSS variables, and the type and line their colour, on
+          // screen and in the export
           <div
-            style={{ display: 'contents', '--line-opacity': opacity, '--line-width': LINE_WIDTH[weight], '--line-min': LINE_MIN[weight] } as CSSProperties}
+            style={{ display: 'contents', color, '--line-opacity': opacity, '--line-width': LINE_WIDTH[weight], '--line-min': LINE_MIN[weight] } as CSSProperties}
             data-line-weight={weight}
             data-posing={pose ? '' : undefined}
           >
@@ -567,7 +590,7 @@ export function Studio() {
                 pose={pose}
               />
             ) : (
-              <MonogramArt line={monogramLine} size={size} letters={letters} onLetterChange={changeLetter} />
+              <MonogramArt line={monogramLine} stretch={pose?.stretch} size={size} letters={letters} onLetterChange={changeLetter} />
             )}
             {gridShown && <CanvasGrid width={size.w} />}
           </div>
@@ -634,6 +657,7 @@ export function Studio() {
             if ((o === 'landscape') !== canvas.w > canvas.h && canvas.w !== canvas.h) setCanvas({ w: canvas.h, h: canvas.w });
           }}
         />
+        <SegmentedRow label="Colour" options={INKS} value={ink} onChange={setInk} />
 
         <PanelSection title="Logo" />
         <SegmentedRow label="Version" options={LOGOS} value={logo} onChange={setLogo} />

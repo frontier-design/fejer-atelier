@@ -7,7 +7,8 @@
 }
 
 .logo-line line {
-  stroke: var(--ink);
+  /* the type's colour, black or white (see the Page section) */
+  stroke: currentColor;
   stroke-opacity: var(--line-opacity, 1);
   /* its weight in the page's px (see the Line section), scaling with the page as it's zoomed, but
      never thinner on screen than its own least (--line-min), so the weights stay apart however far
@@ -46,7 +47,8 @@
 .editable:hover,
 .editable.is-editing,
 .text-box:hover .editable {
-  outline-color: rgba(33, 33, 33, 0.25);
+  /* in the type's own colour, so it shows on white type over a dark picture too */
+  outline-color: color-mix(in srgb, currentColor 25%, transparent);
 }
 
 .editable.is-editing {
@@ -60,7 +62,7 @@
 
 .editable.is-empty::before {
   content: attr(data-placeholder);
-  color: rgba(33, 33, 33, 0.3);
+  color: color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .editable.is-editing.is-empty::before {
@@ -115,7 +117,7 @@ body.resizing .text-box-handle::after {
 
 /* the selected text box: a firmer outline */
 .text-box.is-selected .editable {
-  outline-color: rgba(33, 33, 33, 0.6);
+  outline-color: color-mix(in srgb, currentColor 60%, transparent);
 }
 
 /* ---------------------------------------------------------------- a text box's own panel */
@@ -254,7 +256,8 @@ body.resizing .text-box-handle::after {
   font-weight: var(--weight-medium);
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  color: var(--ink);
+  /* the page's type colour, black or white (see the Page section) */
+  color: inherit;
 }
 
 .type-body {
@@ -263,7 +266,8 @@ body.resizing .text-box-handle::after {
   font-weight: var(--weight-regular);
   letter-spacing: 0;
   text-transform: none;
-  color: var(--ink);
+  /* the page's type colour, black or white (see the Page section) */
+  color: inherit;
 }
 
 /* every control in the block's panel the same height as the style track (2px inset + 19px buttons +
@@ -338,6 +342,15 @@ body.resizing .text-box-handle::after {
 
 .image-block:hover {
   box-shadow: inset 0 0 0 calc(1px * var(--inv-scale, 1)) rgba(33, 33, 33, 0.3);
+}
+
+/* a background: filling the page behind everything, staying put */
+.image-block.is-background {
+  cursor: default;
+}
+
+.image-block.is-background:hover {
+  box-shadow: none;
 }
 
 /* the selected picture's frame, over the type and the line: an inset outline (so it shows even where
@@ -548,6 +561,14 @@ body.resizing .text-box-handle::after {
   user-select: none;
 }
 
+/* a black overlay darkening the picture (its opacity set on it) */
+.image-dim {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+}
+
 /* until there is one: a button to add it, in the middle, at screen size */
 .image-upload {
   position: absolute;
@@ -584,6 +605,28 @@ body.resizing .text-box-handle::after {
 /* a picture file dragged over a block */
 .image-block.is-dropping {
   box-shadow: inset 0 0 0 calc(2px * var(--inv-scale, 1)) var(--ink);
+}
+
+/* a text block coming in or going out in an animation: its lines, each rising out of its own mask
+   (as web-1's .split); a little room below each, so descenders aren't cut */
+.text-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+.text-lines .ln {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.15em;
+  margin-bottom: -0.15em;
+  white-space: pre;
+}
+
+.text-lines .ln-in {
+  display: block;
 }
 
 /* hyphenation, when a block asks for it: long words break across lines with a hyphen (the browser's

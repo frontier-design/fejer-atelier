@@ -5,24 +5,25 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
+import { ease } from "../motion/ease";
 import { FooterType } from "./Footer";
 import { GridOverlay } from "./GridOverlay";
-import arches834 from "./images/arches-834.webp";
-import diver1270 from "./images/diver-1270.webp";
-import diver1905 from "./images/diver-1905.webp";
-import arches1251 from "./images/arches-1251.webp";
+import canyon1200 from "./images/canyon-1200.webp";
+import canyon2400 from "./images/canyon-2400.webp";
+import vault1280 from "./images/vault-1280.webp";
+import vault2560 from "./images/vault-2560.webp";
+import sunroom1200 from "./images/sunroom-1200.webp";
+import sunroom2400 from "./images/sunroom-2400.webp";
+import dining1200 from "./images/dining-1200.webp";
+import dining2400 from "./images/dining-2400.webp";
+import redroom800 from "./images/redroom-800.webp";
+import redroom1462 from "./images/redroom-1462.webp";
+import bar600 from "./images/bar-600.webp";
+import bar950 from "./images/bar-950.webp";
 import lounge1600 from "./images/lounge-1600.webp";
 import lounge3000 from "./images/lounge-3000.webp";
-import path664 from "./images/path-664.webp";
-import path996 from "./images/path-996.webp";
-import pool1270 from "./images/pool-1270.webp";
-import pool1905 from "./images/pool-1905.webp";
 import reception700 from "./images/reception-700.webp";
 import reception1080 from "./images/reception-1080.webp";
-import sea814 from "./images/sea-814.webp";
-import sea1221 from "./images/sea-1221.webp";
-import stairs854 from "./images/stairs-854.webp";
-import stairs1281 from "./images/stairs-1281.webp";
 import poster from "./images/vision-timelapse-poster.webp";
 import timelapse from "./images/vision-timelapse.mp4";
 import { Menu } from "./Menu";
@@ -103,68 +104,146 @@ function useLandingLine(
   }, [landing, title, line]);
 }
 
-/** the gallery, in page order and in pairs, as the home page sets its pictures: a big one bleeding off
- * an edge, and a smaller one tucked flush against its foot (places in project.css, by class) */
-const GALLERY = [
-  {
-    key: "pool",
-    src: pool1905,
-    srcSet: `${pool1270} 1270w, ${pool1905} 1905w`,
-    sizes: "(max-width: 759px) 92vw, 60vw",
-    alt: "A still pool between pale stone walls",
-  },
-  {
-    key: "reception",
-    src: reception1080,
-    srcSet: `${reception700} 700w, ${reception1080} 1080w`,
-    sizes: "(max-width: 759px) 50vw, 25vw",
-    alt: "A concierge at a dark stone desk under a brass clock, framed by marble",
-  },
-  {
-    key: "arches",
-    src: arches1251,
-    srcSet: `${arches834} 834w, ${arches1251} 1251w`,
-    sizes: "(max-width: 759px) 60vw, 33vw",
-    alt: "A run of arches casting soft shadows",
-  },
-  {
-    key: "stairs",
-    src: stairs1281,
-    srcSet: `${stairs854} 854w, ${stairs1281} 1281w`,
-    sizes: "(max-width: 759px) 60vw, 42vw",
-    alt: "A stair turning through warm light",
-  },
-  {
-    key: "sea",
-    src: sea1221,
-    srcSet: `${sea814} 814w, ${sea1221} 1221w`,
-    sizes: "(max-width: 759px) 70vw, 33vw",
-    alt: "A calm sea under a low sky",
-  },
-  {
-    key: "path",
-    src: path996,
-    srcSet: `${path664} 664w, ${path996} 996w`,
-    sizes: "(max-width: 759px) 40vw, 17vw",
-    alt: "A garden path leading into planting",
-  },
-];
+/**
+ * The next project's thumbnail growing on hover (see .next-preview): where the thumbnail sits in the
+ * section, and the photo at the size that covers the section, moved and scaled down so it sits on the
+ * thumbnail as the thumbnail shows it (centred, covering its box). Measured again as the screen, the
+ * thumbnail or the photo changes.
+ */
+function useThumbGrow(
+  section: RefObject<HTMLElement | null>,
+  thumb: RefObject<HTMLElement | null>,
+  photo: RefObject<HTMLImageElement | null>,
+) {
+  useLayoutEffect(() => {
+    const place = () => {
+      const s = section.current;
+      const t = thumb.current;
+      const im = photo.current;
+      if (!s || !t || !im) return;
+      const S = s.getBoundingClientRect();
+      const T = t.getBoundingClientRect();
+      const iw = im.naturalWidth || 1462;
+      const ih = im.naturalHeight || 2048;
+      const x = T.left - S.left;
+      const y = T.top - S.top;
+      // the photo covering the section, and covering the thumbnail
+      const big = Math.max(S.width / iw, S.height / ih);
+      const small = Math.max(T.width / iw, T.height / ih);
+      const bw = iw * big;
+      const bh = ih * big;
+      const bx = (S.width - bw) / 2;
+      const by = (S.height - bh) / 2;
+      const k = small / big;
+      const set = (name: string, v: number) => s.style.setProperty(name, `${v}px`);
+      set("--t-x", x);
+      set("--t-y", y);
+      set("--t-w", T.width);
+      set("--t-h", T.height);
+      set("--p-x", bx);
+      set("--p-y", by);
+      set("--p-w", bw);
+      set("--p-h", bh);
+      set("--dx", x + T.width / 2 - (k * bw) / 2 - bx);
+      set("--dy", y + T.height / 2 - (k * bh) / 2 - by);
+      s.style.setProperty("--k", String(k));
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    if (section.current) observer.observe(section.current);
+    if (thumb.current) observer.observe(thumb.current);
+    const im = photo.current;
+    // and its row, should it change size
+    const row = thumb.current?.closest(".next-row");
+    if (row) observer.observe(row);
+    im?.addEventListener("load", place);
+    return () => {
+      observer.disconnect();
+      im?.removeEventListener("load", place);
+    };
+  }, [section, thumb, photo]);
+}
 
-/** the next project (a placeholder until there's a second one): its photo, name and facts */
-const NEXT = {
-  href: "/web-1/project",
-  name: ["Lakeshore", "Residence"],
-  facts: ["2027", "Muskoka, CAN"],
-  src: diver1905,
-  srcSet: `${diver1270} 1270w, ${diver1905} 1905w`,
-};
+/** the glide onto the next project when it's hovered, ms (as the home page's snap, a little longer:
+ * it travels with the thumbnail growing) */
+const HOVER_GLIDE_MS = 600;
+
+/**
+ * Hovering the next project, the page snaps to it: the scroll locks (as the home page's snap does,
+ * which also stops a trackpad's momentum) and glides, on the page's one ease, until the close fills
+ * the screen exactly, so the thumbnail grows to cover it all (the section's data-open drives that;
+ * see .next-preview). It holds there until the pointer really moves off the next project, then hands
+ * the scroll back. The page moving under a still pointer doesn't count as leaving: only an actual
+ * move of the mouse does. Mouse (and pen) only, and keyboard focus; with reduced motion it jumps
+ * rather than glides.
+ */
+function useHoverSnap(section: RefObject<HTMLElement | null>, target: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = section.current;
+    const work = target.current;
+    if (!el || !work) return;
+    const root = document.documentElement;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0;
+    let held = false;
+    const hold = () => {
+      if (held) return;
+      held = true;
+      el.dataset.open = "";
+      root.style.overflow = "hidden";
+      const from = window.scrollY;
+      const to = from + el.getBoundingClientRect().top;
+      if (Math.abs(to - from) < 1) return;
+      if (still) {
+        window.scrollTo(0, to);
+        return;
+      }
+      const start = performance.now();
+      const frame = (now: number) => {
+        const t = Math.min((now - start) / HOVER_GLIDE_MS, 1);
+        window.scrollTo(0, from + (to - from) * ease(t));
+        if (t < 1) raf = requestAnimationFrame(frame);
+      };
+      raf = requestAnimationFrame(frame);
+    };
+    const release = () => {
+      if (!held) return;
+      held = false;
+      cancelAnimationFrame(raf);
+      delete el.dataset.open;
+      root.style.overflow = "";
+    };
+    const onEnter = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") hold();
+    };
+    // a real move of the pointer, off the next project, lets go
+    const onMove = (e: PointerEvent) => {
+      if (!held || e.pointerType === "touch" || (!e.movementX && !e.movementY)) return;
+      if (!work.contains(e.target as Node)) release();
+    };
+    work.addEventListener("pointerenter", onEnter);
+    document.addEventListener("pointermove", onMove);
+    document.documentElement.addEventListener("pointerleave", release);
+    window.addEventListener("blur", release);
+    work.addEventListener("focus", hold);
+    work.addEventListener("blur", release);
+    return () => {
+      release();
+      work.removeEventListener("pointerenter", onEnter);
+      document.removeEventListener("pointermove", onMove);
+      document.documentElement.removeEventListener("pointerleave", release);
+      window.removeEventListener("blur", release);
+      work.removeEventListener("focus", hold);
+      work.removeEventListener("blur", release);
+    };
+  }, [section, target]);
+}
 
 /** a video that plays while it's on screen (and stays on its poster with reduced motion) */
 function usePlayInView(video: RefObject<HTMLVideoElement | null>) {
   useEffect(() => {
     const el = video.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const observer = new IntersectionObserver(([e]) => {
       if (e.isIntersecting) void el.play().catch(() => {});
       else el.pause();
@@ -173,6 +252,61 @@ function usePlayInView(video: RefObject<HTMLVideoElement | null>) {
     return () => observer.disconnect();
   }, [video]);
 }
+
+/** the gallery's pictures, by name: the project's own (the concierge, the bar) and, until it has
+ * more, reference photographs found on Cosmos (cosmos.so) */
+const SHOTS = {
+  dining: {
+    src: dining2400,
+    srcSet: `${dining1200} 1200w, ${dining2400} 2400w`,
+    sizes: "(max-width: 759px) 100vw, 50vw",
+    alt: "A long dining table set with candles, in a low timber-panelled room",
+  },
+  reception: {
+    src: reception1080,
+    srcSet: `${reception700} 700w, ${reception1080} 1080w`,
+    sizes: "(max-width: 759px) 50vw, 25vw",
+    alt: "A concierge at a dark stone desk under a brass clock, framed by marble",
+  },
+  vault: {
+    src: vault2560,
+    srcSet: `${vault1280} 1280w, ${vault2560} 2560w`,
+    sizes: "100vw",
+    alt: "A long hotel lounge under a vaulted ceiling of timber slats, glazed onto a garden",
+  },
+  bar: {
+    src: bar950,
+    srcSet: `${bar600} 600w, ${bar950} 950w`,
+    sizes: "(max-width: 759px) 70vw, 33vw",
+    alt: "The bar's curved timber slats, shelves of jars between them",
+  },
+  canyon: {
+    src: canyon2400,
+    srcSet: `${canyon1200} 1200w, ${canyon2400} 2400w`,
+    sizes: "(max-width: 759px) 92vw, 58vw",
+    alt: "A pool at dusk under red canyon walls, a lit pavilion along its edge",
+  },
+  sunroom: {
+    src: sunroom2400,
+    srcSet: `${sunroom1200} 1200w, ${sunroom2400} 2400w`,
+    sizes: "(max-width: 759px) 70vw, 37vw",
+    alt: "A bed in low sunlight, the window’s shadow across the wall",
+  },
+};
+
+/** one of the gallery's pictures, by name; its place is set in project.css (.project-shot-<name>) */
+function Shot({ name }: { name: keyof typeof SHOTS }) {
+  return <Picture className={`project-shot project-shot-${name}`} {...SHOTS[name]} />;
+}
+
+/** the next project (a placeholder until there's a second one): its photo, name and facts */
+const NEXT = {
+  href: "/web-1/project",
+  name: ["The Garnet", "Room"],
+  facts: ["2027", "Montréal, CAN"],
+  src: redroom1462,
+  srcSet: `${redroom800} 800w, ${redroom1462} 1462w`,
+};
 
 /**
  * A project page (Figma: Project Page, MacBook Air 64).
@@ -190,8 +324,7 @@ function usePlayInView(video: RefObject<HTMLVideoElement | null>) {
  *
  * Then the close, laid out as the hero is, as a bookend: the closing statement top right, the next
  * project bottom left, and the line from one's top-left corner to the other's. Hovered, the next
- * project's photo grows out of the screen's bottom-left corner behind it all, and the type and line
- * turn white over it. And last, the footer.
+ * project's thumbnail grows to cover the screen, and its type turns white over it. And last, the footer.
  */
 export function Project() {
   const mainRef = useRef<HTMLElement>(null);
@@ -202,6 +335,12 @@ export function Project() {
   useReveal(mainRef);
   useParallax(mainRef);
   useLandingLine(landingRef, titleRef, lineRef);
+  const nextRef = useRef<HTMLElement>(null);
+  const thumbRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLImageElement>(null);
+  useThumbGrow(nextRef, thumbRef, previewRef);
+  const workRef = useRef<HTMLAnchorElement>(null);
+  useHoverSnap(nextRef, workRef);
   usePlayInView(footerVideoRef);
 
   return (
@@ -284,32 +423,38 @@ export function Project() {
           <SplitLines
             reveal
             from={2}
-            className="project-brief-text"
+            className="body project-brief-text"
             text={`Architectural Concept of "Quiet Luxury". To create a private residence embodying the concept of "quiet luxury" a home that harmoniously integrates into its natural surroundings while offering refined elegance. The design merges the sophistication of English classical architecture with the simplicity and expressiveness of barn-style aesthetics, achieving a balance between tradition, modernity, and understated luxury.`}
           />
         </section>
 
         <section className="project-gallery" aria-label="Gallery">
-          {[0, 2, 4].map((at) => (
-            <div key={at} className="project-pair bleed-grid">
-              {GALLERY.slice(at, at + 2).map((p) => (
-                <Picture
-                  key={p.key}
-                  className={`project-shot project-shot-${p.key}`}
-                  src={p.src}
-                  srcSet={p.srcSet}
-                  sizes={p.sizes}
-                  alt={p.alt}
-                />
-              ))}
+          {/* two pairs that overlap in height, so they interlock rather than read as rows: the
+              second starts before the first has ended (as the home page's 03 Services) */}
+          <div className="gallery-row gallery-collage bleed-grid">
+            <div className="gallery-group gallery-group-a">
+              <Shot name="dining" />
+              <Shot name="reception" />
             </div>
-          ))}
+            <div className="gallery-group gallery-group-b">
+              <Shot name="sunroom" />
+              <Shot name="bar" />
+            </div>
+          </div>
+          {/* flush under them, across the whole screen; and one more flush under that */}
+          <div className="gallery-row gallery-bleed bleed-grid">
+            <Shot name="vault" />
+          </div>
+          <div className="gallery-row gallery-single bleed-grid">
+            <Shot name="canyon" />
+          </div>
         </section>
 
-        <section className="project-next" aria-label="Next project">
-          {/* the next project's photo, growing out of the screen's bottom-left corner on hover */}
+        <section ref={nextRef} className="project-next" aria-label="Next project">
+          {/* the thumbnail, grown to the whole screen on hover (see useThumbGrow) */}
           <div className="next-preview" aria-hidden="true">
             <img
+              ref={previewRef}
               src={NEXT.src}
               srcSet={NEXT.srcSet}
               sizes="100vw"
@@ -332,17 +477,16 @@ export function Project() {
             <SplitLines
               reveal
               className="next-statement"
-              text="Behind the stillness, a thousand decisions made in concert: every arrival rehearsed, every route resolved, so the guest feels only ease. Shangri-La Toronto opens in 2028."
+              text="The architecture balances sculptural expression and functional clarity. The hotel is organised around separate routes for guests, staff and service, keeping operations efficient and every arrival private."
             />
-            <a className="next-work" href={NEXT.href}>
-              <Lines className="next-label" lines={["Next project"]} from={0} />
+            <a ref={workRef} className="next-work" href={NEXT.href}>
               <div className="next-body">
-                <div className="picture next-thumb" data-reveal="grow">
+                <div ref={thumbRef} className="picture next-thumb" data-reveal="grow">
                   <div className="picture-grow">
                     <img
                       src={NEXT.src}
                       srcSet={NEXT.srcSet}
-                      sizes="20vw"
+                      sizes="(max-width: 759px) 60vw, 34vw"
                       alt=""
                       loading="lazy"
                       decoding="async"
@@ -350,6 +494,7 @@ export function Project() {
                   </div>
                 </div>
                 <div className="next-text">
+                  <Lines className="next-label" lines={["Next project"]} from={0} />
                   <Lines className="next-name" lines={NEXT.name} from={1} />
                   <Lines className="next-facts" lines={NEXT.facts} from={3} />
                 </div>
@@ -358,8 +503,8 @@ export function Project() {
           </div>
         </section>
 
-        <footer className="project-footer" data-reveal="grow">
-          <div className="picture-grow">
+        <footer className="project-footer">
+          <div className="project-footer-video">
             <video
               ref={footerVideoRef}
               src={timelapse}

@@ -6,7 +6,7 @@ import { alignY, guidesFor, type EdgeY, type Guide } from './guides';
 import { pageScale, pointerDrag } from '../canvas/pointerDrag';
 import { choosePicture, ImageBlocks, ImageHandles, moved } from './ImageBlocks';
 import { firstPicture, putPicture } from './imageStore';
-import { ImageIcon, TextIcon } from '../panel/icons';
+import { BackgroundIcon, ImageIcon, TextIcon } from '../panel/icons';
 import {
   defaultFrame,
   grid,
@@ -20,7 +20,9 @@ import {
   SLOTS,
   snapY,
   textPlace,
+  type Box,
   type FreeText,
+  type LogoLayout,
   type ImageBlock,
   type Rect,
   type Size,
@@ -51,6 +53,7 @@ export interface TextSlot {
 
 /** how a picture sits, in words: its columns, and where it bleeds */
 function imageLabel(size: Size, img: ImageBlock) {
+  if (img.background) return 'Background';
   const r = imageRect(size, img);
   const sides = [
     r.bleedL && 'left',
@@ -151,14 +154,48 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
   const frameRect = pose?.frameRect ?? imageRect(size, lineFrame);
   const ins: Partial<Record<Slot, TextBoxIn>> = {};
   for (const s of shownSlots) ins[s] = { w: sizes[s]?.w ?? 0, h: sizes[s]?.h ?? 0 };
-  const taken = [...images.map(rectOf), ...freeRects];
-  const at = layoutLogo(size, ins, taken, frameRect);
+  // a background is behind everything: the line and the type go over it
+  const blocksOn = images.filter((i) => !i.background);
+  // in an animation, the line laid out as each keyframe has its ends, and eased from one to the other,
+  // so it moves over as a block at an end comes in or goes out
+  function easedLayout() {
+    const { a, b, k } = pose!.ends;
+    const only = (ss: Slot[]) => Object.fromEntries(ss.filter((s) => ins[s]).map((s) => [s, ins[s]])) as Partial<Record<Slot, TextBoxIn>>;
+    const la = layoutLogo(size, only(a), taken, frameRect);
+    const lb = layoutLogo(size, only(b), taken, frameRect);
+    const mix = (p: { x: number; y: number }, q: { x: number; y: number }) => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
+    const line = { from: mix(la.line.from, lb.line.from), to: mix(la.line.to, lb.line.to) };
+    // the line drawing in (or back out) from its foot: its top end is where it has got to
+    const d = pose!.lineDrawn;
+    // (only a block coming in or going out with the line: one there throughout stays where it is)
+    const top = d < 1 && pose!.rise.tip ? { x: line.from.x + (line.to.x - line.from.x) * d, y: line.from.y + (line.to.y - line.from.y) * d } : line.to;
+    // each block keeps to its end of the line as the line moves (the tip's at its top, the foot's at its
+    // foot), so the line never runs into it; the tip's block rides the top as the line draws, the two
+    // moving as one
+    const boxes: Partial<Record<Slot, Box>> = {};
+    for (const s of shownSlots) {
+      const end = (l: LogoLayout) => (s === 'tip' ? l.line.to : l.line.from);
+      const off = (l: LogoLayout) => {
+        const b = l.boxes[s]!;
+        return { x: b.x - end(l).x, y: b.y - end(l).y };
+      };
+      const ba = la.boxes[s];
+      const bb = lb.boxes[s];
+      if (!ba && !bb) continue;
+      const o = ba && bb ? mix(off(la), off(lb)) : off(ba ? la : lb);
+      const e = s === 'tip' ? top : line.from;
+      boxes[s] = { x: e.x + o.x, y: e.y + o.y, w: (bb ?? ba)!.w };
+    }
+    return { boxes, line };
+  }
+  const taken = [...blocksOn.map(rectOf), ...freeRects];
+  const at = pose ? easedLayout() : layoutLogo(size, ins, taken, frameRect);
   // and the line breaks around anything it would still cross
-  const segments = lineSegments(at.line, taken);
+  const segments = lineSegments(at.line, taken, pose?.lineDrawn ?? 1);
 
   // ---- smart guides: everything on the page but what's moving, to line it up with
   const targets = (skip: string) => [
-    ...images.filter((i) => i.id !== skip).map((i) => imageRect(size, i)),
+    ...blocksOn.filter((i) => i.id !== skip).map((i) => imageRect(size, i)),
     ...texts
       .filter((t) => t.id !== skip)
       .map((t) => {
@@ -225,6 +262,9 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
         window.alert('That picture could not be read.');
       });
   };
+  // one picture at a time is the background; another made one goes back to being a block
+  const setBackground = (id: string, on: boolean) =>
+    onImagesChange((is) => is.map((i) => (i.id === id ? { ...i, background: on } : on && i.background ? { ...i, background: false } : i)));
   const pickImage = (id: string) => {
     setPickedImage(id);
     setSelected([]);
@@ -332,6 +372,7 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
         textStyle={t.style ?? 'statement'}
         textSize={pose?.textSize[k] ?? t.size ?? TYPE_SIZE}
         opacity={pose ? (pose.alpha[k] ?? 1) : 1}
+        rise={pose?.rise[k] ?? null}
         hyphens={!!t.hyphens}
         onText={(text) => {
           changeText(k, { text });
@@ -435,7 +476,8 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
           onDragEnd={() => setGuides([])}
           onPicture={fillImage}
           rectFor={pose ? rectOf : undefined}
-          alphaFor={pose ? (i) => pose.alpha[i.id] ?? 1 : undefined}
+          maskFor={pose ? (i) => pose.mask[i.id] ?? 1 : undefined}
+          dimFor={pose ? (i) => pose.dim[i.id] ?? i.dim ?? 0 : undefined}
           onDuplicate={(img) => {
             const id = crypto.randomUUID();
             onImagesChange((is) => [...is, { ...img, id }]);
@@ -486,11 +528,11 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
         />
       )}
       {/* the selected picture's handles, over the type and the line so each can be reached */}
-      {!pose && image && (
+      {!pose && image && !image.background && (
         <ImageHandles
           size={size}
           image={image}
-          others={images.filter((i) => i.id !== image.id)}
+          others={blocksOn.filter((i) => i.id !== image.id)}
           onChange={(next, align) => guidedImage(image.id, next, align)}
           onDragEnd={() => setGuides([])}
         />
@@ -500,6 +542,10 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
           id={image.id}
           label={imageLabel(size, image)}
           hasPicture={!!image.src}
+          background={!!image.background}
+          dim={image.dim ?? 0}
+          onDim={(dim) => changeImage(image.id, { ...image, dim })}
+          onBackground={(on) => setBackground(image.id, on)}
           onChoose={() => choosePicture((file) => fillImage(image.id, file))}
           onClear={() => changeImage(image.id, { ...image, src: undefined })}
           onRemove={() => removeImage(image.id)}
@@ -537,6 +583,17 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
                 const img = newImage(size, menu.page, crypto.randomUUID());
                 onImagesChange((is) => [...is, img]);
                 pickImage(img.id);
+              },
+            },
+            {
+              label: 'Background',
+              icon: <BackgroundIcon />,
+              // a picture filling the page, behind everything: chosen straight away
+              onSelect: () => {
+                const img = { ...newImage(size, menu.page, crypto.randomUUID()), background: true };
+                onImagesChange((is) => [...is.map((i) => (i.background ? { ...i, background: false } : i)), img]);
+                pickImage(img.id);
+                choosePicture((file) => fillImage(img.id, file));
               },
             },
             {

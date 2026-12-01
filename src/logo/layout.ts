@@ -190,6 +190,10 @@ export interface ImageBlock {
   /** its top and bottom, design px; 0 and the page's height are its edges, so a picture there bleeds */
   top: number;
   bottom: number;
+  /** behind everything, filling the whole page; its own place is kept for when it's a block again */
+  background?: boolean;
+  /** a black overlay over it, darkening it, 0–100 %; missing: none */
+  dim?: number;
 }
 
 /** how near (design px) an edge of a picture must come to the margin or the page's edge to hold there */
@@ -198,6 +202,8 @@ export const IMAGE_SNAP = 10;
 /** a picture's rectangle on the page, its columns kept within the page's grid */
 export function imageRect(stage: Size, img: ImageBlock) {
   const g = grid(stage);
+  // a background fills the page, bleeding off every side
+  if (img.background) return { x: 0, y: 0, w: stage.w, h: stage.h, col: 1, span: g.n, bleedL: true, bleedR: true, flushL: false, flushR: false };
   const col = Math.min(Math.max(img.col, 1), g.n);
   const span = Math.min(Math.max(img.span, 1), g.n - col + 1);
   const bleedL = img.bleedL && col === 1;
@@ -307,7 +313,7 @@ export function textPlace(stage: Size, t: FreeText) {
  * The line as drawn: the parts of it outside everything it would cross (pictures, free text), each
  * kept a line gap away, so it breaks off before a block and picks up again after it.
  */
-export function lineSegments(line: { from: Point; to: Point }, blocks: Rect[]) {
+export function lineSegments(line: { from: Point; to: Point }, blocks: Rect[], drawn = 1) {
   const gap = GRID.lineGap;
   let parts: { a: number; b: number }[] = [{ a: 0, b: 1 }];
   const dx = line.to.x - line.from.x;
@@ -342,6 +348,8 @@ export function lineSegments(line: { from: Point; to: Point }, blocks: Rect[]) {
       return out;
     });
   }
+  // an animation drawing it in: only as far from its bottom-left end as it's got
+  if (drawn < 1) parts = parts.map((s) => ({ a: s.a, b: Math.min(s.b, drawn) }));
   const at = (t: number) => ({ x: line.from.x + dx * t, y: line.from.y + dy * t });
   return parts.filter((s) => s.b - s.a > 1e-3).map((s) => ({ from: at(s.a), to: at(s.b) }));
 }

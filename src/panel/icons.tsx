@@ -75,6 +75,22 @@ export const ImageIcon = () => (
   </Icon>
 );
 
+/** a picture filling its frame, shaded edge to edge: a background */
+export const BackgroundIcon = () => (
+  <Icon>
+    <rect x="1.75" y="2.25" width="10.5" height="9.5" rx="1" fill="currentColor" fillOpacity="0.22" />
+    <path d="m1.75 9.25 3-2.75 2.25 2 2-1.75 3.25 2.75" />
+    <circle cx="9.5" cy="4.75" r="0.9" />
+  </Icon>
+);
+
+/** half a circle filled: the type and line's colour, black or white */
+export const InkIcon = ({ white = false }: { white?: boolean }) => (
+  <Icon>
+    <circle cx="7" cy="7" r="4.75" fill={white ? 'none' : 'currentColor'} />
+  </Icon>
+);
+
 /** an arrow up out of a tray: upload */
 export const UploadIcon = () => (
   <Icon>

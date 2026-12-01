@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Point, Slot } from './layout';
 import { TYPE_SIZE_MAX, TYPE_SIZE_MIN, type TextStyle } from './LogoArt';
 import { ScrubInput } from '../panel/ScrubInput';
-import { ClearIcon, FitIcon, HyphenIcon, ResetIcon, TrashIcon, UploadIcon } from '../panel/icons';
+import { BackgroundIcon, ClearIcon, FitIcon, HyphenIcon, ResetIcon, TrashIcon, UploadIcon } from '../panel/icons';
 
 const STYLES: [TextStyle, string][] = [
   ['statement', 'Display'],
@@ -246,6 +246,10 @@ export function ImagePanel({
   id,
   label,
   hasPicture,
+  background,
+  onBackground,
+  dim,
+  onDim,
   onChoose,
   onClear,
   onRemove,
@@ -253,6 +257,12 @@ export function ImagePanel({
   id: string;
   label: string;
   hasPicture: boolean;
+  /** filling the page behind everything */
+  background: boolean;
+  onBackground: (on: boolean) => void;
+  /** the black overlay darkening it, 0–100 % */
+  dim: number;
+  onDim: (dim: number) => void;
   onChoose: () => void;
   onClear: () => void;
   onRemove: () => void;
@@ -277,6 +287,17 @@ export function ImagePanel({
   return createPortal(
     <div ref={ref} className="box-panel image-panel" role="toolbar" aria-label="Picture">
       <span className="box-panel-label">{label}</span>
+      <button
+        type="button"
+        className="box-panel-icon"
+        aria-pressed={background}
+        onClick={() => onBackground(!background)}
+        aria-label="Background"
+        title={background ? 'Background: fills the page, behind everything. Click to make it a block again' : 'Make it the background: fill the page, behind everything'}
+      >
+        <BackgroundIcon />
+      </button>
+      <ScrubInput label="Overlay" value={dim} onChange={onDim} min={0} max={100} unit="%" />
       <button
         type="button"
         className="box-panel-icon"

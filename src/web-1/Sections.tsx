@@ -61,7 +61,7 @@ export function Approach({ approachRef }: { approachRef: RefObject<HTMLElement |
         <SplitLines
           className="approach-para"
           from={5}
-          text="Fejér / Atelier is an advocate, an advisor, and an accelerator. When faced with particular, pragmatic, and potent design challenges, we lead the flow of people and processes required to create the exceptional."
+          text="Fejér / Atelier is an advocate, an advisor, and an accelerator. When faced with particular, pragmatic, and potent design challenges, we lead the flow that starts with vision through to the people and processes required to create the exceptional."
         />
       </div>
       <Picture
