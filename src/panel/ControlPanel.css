@@ -289,7 +289,7 @@
   height: 14px;
 }
 
-/* the layouts to start from: three buttons, each a small drawing of its layout over its name */
+/* the layouts to start from: a row of three, by name */
 .cp-presets {
   grid-column: 1 / -1;
   display: grid;
@@ -298,14 +298,11 @@
 }
 
 .cp-presets button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 4px 6px;
+  height: var(--control-h);
+  padding: 0 6px;
   border: 0;
   border-radius: 8px;
-  background: rgba(33, 33, 33, 0.06);
+  background: rgba(33, 33, 33, 0.08);
   color: var(--ink);
   font: inherit;
   white-space: nowrap;
@@ -313,7 +310,7 @@
 }
 
 .cp-presets button:hover {
-  background: rgba(33, 33, 33, 0.12);
+  background: rgba(33, 33, 33, 0.14);
 }
 
 .cp-presets button:focus-visible {

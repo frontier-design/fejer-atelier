@@ -1,6 +1,8 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import poster from './images/vision-timelapse-poster.webp';
-import timelapse from './images/vision-timelapse.mp4';
+import poster from './images/vision-daylight-poster.webp';
+import timelapse from './images/vision-daylight.mp4';
+import footerPoster from './images/footer-daylight-poster.webp';
+import footerTimelapse from './images/footer-daylight.mp4';
 import { SplitLines } from './reveal';
 
 import { CopyEmail, EMAIL } from './CopyEmail';
@@ -206,8 +208,8 @@ export function Vision() {
           <div className="footer-grow">
             <video
               ref={footerVideoRef}
-              src={timelapse}
-              poster={poster}
+              src={footerTimelapse}
+              poster={footerPoster}
               muted
               loop
               playsInline

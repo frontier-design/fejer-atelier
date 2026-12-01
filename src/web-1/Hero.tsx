@@ -183,7 +183,7 @@ export function Hero({ nextRef }: { nextRef: RefObject<HTMLElement | null> }) {
           <SplitLines
             textRef={bodyRef}
             className="philosophy-body"
-            text="Successful architecture is quantum. It’s two equally important things at once. It’s a machine for operational excellence for the operator and portal to effortless ease for the guest."
+            text="Successful architecture is quantum. It’s two equally important things at once. It’s a machine for operational excellence and a portal to effortless ease."
           />
         </div>
         <div className="hero-approach">
