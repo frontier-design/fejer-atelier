@@ -22,6 +22,7 @@
 }
 
 .scrub-input {
+  /* its width follows what it shows (set on it) */
   width: 3ch;
   padding: 0;
   border: 0;

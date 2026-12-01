@@ -131,6 +131,59 @@ export const OpenIcon = () => (
 /** a diagonal line at a weight, for choosing the brand line's: a hairline, regular or bold */
 export const LineWeightIcon = ({ weight }: { weight: 'thin' | 'regular' | 'bold' }) => (
   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden="true">
-    <path d="M2.5 11.5 11.5 2.5" strokeWidth={weight === 'thin' ? 0.6 : weight === 'regular' ? 1.3 : 2.4} />
+    <path d="M2.5 11.5 11.5 2.5" strokeWidth={weight === 'thin' ? 0.6 : weight === 'regular' ? 1.05 : 1.5} />
   </svg>
+);
+
+/** a triangle pointing right: play */
+export const PlayIcon = () => (
+  <Icon>
+    <path d="M4.25 2.75v8.5L11 7 4.25 2.75Z" fill="currentColor" />
+  </Icon>
+);
+
+/** two bars: pause */
+export const PauseIcon = () => (
+  <Icon>
+    <path d="M4.75 3v8M9.25 3v8" strokeWidth="1.8" />
+  </Icon>
+);
+
+/** two arrows chasing round: loop */
+export const LoopIcon = () => (
+  <Icon>
+    <path d="M2.25 7.5V6a2.5 2.5 0 0 1 2.5-2.5h6.5M9.5 1.75l1.75 1.75L9.5 5.25" />
+    <path d="M11.75 6.5V8a2.5 2.5 0 0 1-2.5 2.5h-6.5M4.5 12.25 2.75 10.5 4.5 8.75" />
+  </Icon>
+);
+
+/** a diamond with a plus: add a keyframe */
+export const KeyAddIcon = () => (
+  <Icon>
+    <path d="M6 1.75 10.25 6 6 10.25 1.75 6 6 1.75Z" />
+    <path d="M11 9.25v3.5M9.25 11h3.5" />
+  </Icon>
+);
+
+/** two sheets: copy */
+export const CopyIcon = () => (
+  <Icon>
+    <rect x="4.75" y="4.75" width="7.5" height="7.5" rx="1" />
+    <path d="M9.25 4.75V2.75a1 1 0 0 0-1-1h-5.5a1 1 0 0 0-1 1v5.5a1 1 0 0 0 1 1h2" />
+  </Icon>
+);
+
+/** a cross: close */
+export const CloseIcon = () => (
+  <Icon>
+    <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
+  </Icon>
+);
+
+/** diamonds on a track: the animation timeline */
+export const TimelineIcon = () => (
+  <Icon>
+    <path d="M1.75 10.5h10.5" />
+    <path d="M4 4.25 5.75 6 4 7.75 2.25 6 4 4.25ZM10 4.25 11.75 6 10 7.75 8.25 6 10 4.25Z" />
+  </Icon>
 );

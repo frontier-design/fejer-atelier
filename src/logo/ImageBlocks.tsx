@@ -3,7 +3,7 @@ import type { EdgeY } from './guides';
 import { pageScale, pointerDrag } from '../canvas/pointerDrag';
 import { UploadIcon } from '../panel/icons';
 import { firstPicture, usePictureUrl } from './imageStore';
-import { GRID, grid, imageRect, leftStops, nearestStop, rightStops, snapY, type ImageBlock, type Size } from './layout';
+import { GRID, grid, imageRect, leftStops, nearestStop, rightStops, snapY, type ImageBlock, type Rect, type Size } from './layout';
 
 type Edge = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
 /** the four sides, and the four corners, which move a side and a top or bottom at once */
@@ -110,10 +110,13 @@ interface ImageBlocksProps {
   onPicture: (id: string, file: File) => void;
   /** Option-drag: a copy of the picture, to drag instead; returns the copy's id */
   onDuplicate: (img: ImageBlock) => string;
+  /** while an animation shows an in-between: where each picture is on the way, and how far faded in */
+  rectFor?: (img: ImageBlock) => Rect;
+  alphaFor?: (img: ImageBlock) => number;
 }
 
 /** the pictures on the page: press one to select it, drag it to move it */
-export function ImageBlocks({ size, images, onChange, onDragEnd, selected, onSelect, onPicture, onDuplicate }: ImageBlocksProps) {
+export function ImageBlocks({ size, images, onChange, onDragEnd, selected, onSelect, onPicture, onDuplicate, rectFor, alphaFor }: ImageBlocksProps) {
   return (
     <>
       {images.map((img, i) => (
@@ -123,6 +126,8 @@ export function ImageBlocks({ size, images, onChange, onDragEnd, selected, onSel
           img={img}
           others={images.filter((o) => o.id !== img.id)}
           shade={SHADES[i % SHADES.length]}
+          rect={rectFor?.(img)}
+          alpha={alphaFor?.(img) ?? 1}
           selected={selected === img.id}
           onSelect={() => onSelect(img.id)}
           onChange={(id, next) => onChange(id, next, ['top', 'middle', 'bottom'])}
@@ -156,6 +161,8 @@ function Picture({
   img,
   others,
   shade,
+  rect,
+  alpha,
   selected,
   onSelect,
   onChange,
@@ -167,6 +174,8 @@ function Picture({
   img: ImageBlock;
   others: ImageBlock[];
   shade: string;
+  rect?: Rect;
+  alpha: number;
   selected: boolean;
   onSelect: () => void;
   onChange: (id: string, next: ImageBlock) => void;
@@ -174,7 +183,7 @@ function Picture({
   onPicture: (file: File) => void;
   onDuplicate: () => string;
 }) {
-  const r = imageRect(size, img);
+  const r = rect ?? imageRect(size, img);
   const url = usePictureUrl(img.src);
   const dragDepth = useRef(0);
   // a press on the Add picture button that turned into a drag isn't a click on it
@@ -183,7 +192,7 @@ function Picture({
     <div
       className={`image-block${selected ? ' is-selected' : ''}${url ? ' has-picture' : ''}`}
       data-image={img.id}
-      style={{ transform: `translate(${r.x}px, ${r.y}px)`, width: r.w, height: r.h, background: shade }}
+      style={{ transform: `translate(${r.x}px, ${r.y}px)`, width: r.w, height: r.h, background: shade, opacity: alpha < 1 ? alpha : undefined }}
       onPointerDown={(down) => {
         // anywhere on it, the Add picture button included, a press selects it and a drag moves it
         onSelect();

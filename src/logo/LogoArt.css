@@ -619,3 +619,16 @@ body.resizing .text-box-handle::after {
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
+
+/* ---------------------------------------------------------------- an animation playing */
+
+/* while the page shows an animation's in-between, nothing on it can be picked up */
+[data-posing] .text-box,
+[data-posing] .image-block,
+[data-posing] .logo-line line.line-hit {
+  pointer-events: none;
+}
+
+[data-posing] .image-upload {
+  display: none;
+}

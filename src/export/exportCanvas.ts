@@ -45,15 +45,25 @@ const shown = (el: Element) => {
   return cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0;
 };
 
+/**
+ * A line's width as it's drawn on the page, in design px, so an export looks as the page does: a
+ * hairline (one pixel on screen however the page is zoomed) is that pixel in the page's px; any other
+ * line is its drawn width, which for each weight is never less than its least on screen.
+ */
+function drawnWidth(cs: CSSStyleDeclaration, scale: number) {
+  if (cs.vectorEffect === 'non-scaling-stroke') return (parseFloat(cs.strokeWidth) || 1) / scale;
+  return parseFloat(cs.strokeWidth) || 1;
+}
+
 /** the lines drawn on the canvas, in design px, with their colour and width */
-function readLines(art: HTMLElement) {
+function readLines(art: HTMLElement, f: ReturnType<typeof frame>) {
   const out: { x1: number; y1: number; x2: number; y2: number; stroke: string; width: number; opacity: number }[] = [];
   for (const line of art.querySelectorAll<SVGLineElement>('svg line')) {
     const svg = line.ownerSVGElement;
     if (!svg || !shown(svg) || svg.closest('.canvas-grid, .smart-guides') || line.classList.contains('line-hit')) continue;
     const cs = getComputedStyle(line);
     const n = (a: string) => parseFloat(line.getAttribute(a) ?? '0');
-    out.push({ x1: n('x1'), y1: n('y1'), x2: n('x2'), y2: n('y2'), stroke: cs.stroke, width: parseFloat(cs.getPropertyValue('--line-width')) || parseFloat(cs.strokeWidth) || 1, opacity: parseFloat(cs.strokeOpacity) });
+    out.push({ x1: n('x1'), y1: n('y1'), x2: n('x2'), y2: n('y2'), stroke: cs.stroke, width: drawnWidth(cs, f.scale), opacity: parseFloat(cs.strokeOpacity) });
   }
   return out;
 }
@@ -66,6 +76,13 @@ const dataUrl = (blob: Blob) =>
     r.onerror = () => fail(r.error);
     r.readAsDataURL(blob);
   });
+
+/** a picture's data: URL, read once per picture (an animation's frames ask for the same ones) */
+const pictureCache = new Map<string, Promise<string>>();
+const pictureData = (url: string) => {
+  if (!pictureCache.has(url)) pictureCache.set(url, fetch(url).then((res) => res.blob()).then(dataUrl));
+  return pictureCache.get(url)!;
+};
 
 /** the picture blocks, in design px, in the order they're drawn: their placeholder colour, and the
  * picture in each (as a data: URL), if there is one */
@@ -80,7 +97,7 @@ async function readImages(art: HTMLElement, f: ReturnType<typeof frame>) {
     const x0 = Math.max(a.x, 0);
     const y0 = Math.max(a.y, 0);
     const img = el.querySelector('img');
-    const href = img?.src ? await fetch(img.src).then((res) => res.blob()).then(dataUrl) : null;
+    const href = img?.src ? await pictureData(img.src) : null;
     out.push({ x: x0, y: y0, w: Math.min(b.x, f.w) - x0, h: Math.min(b.y, f.h) - y0, fill: getComputedStyle(el).backgroundColor, href });
   }
   return out;
@@ -144,7 +161,7 @@ function readGlyphs(art: HTMLElement, f: ReturnType<typeof frame>) {
 /** the canvas as an SVG document: paper, lines, and the type as outlines */
 export async function canvasSvg(art: HTMLElement) {
   const f = frame(art);
-  const lines = readLines(art);
+  const lines = readLines(art, f);
   const glyphs = readGlyphs(art, f);
   const images = await readImages(art, f);
 
@@ -189,7 +206,7 @@ export async function canvasSvg(art: HTMLElement) {
 
 // ---------------------------------------------------------------------------- the formats
 
-function download(blob: Blob, name: string) {
+export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -198,6 +215,29 @@ function download(blob: Blob, name: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** an SVG drawn onto a canvas, filling it (or into `at`, on its `background`), on the paper */
+export async function drawSvg(
+  svg: string,
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  at?: { x: number; y: number; w: number; h: number; background: string },
+) {
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try {
+    img.src = url;
+    await img.decode();
+    const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+    const r = at ?? { x: 0, y: 0, w: canvas.width, h: canvas.height, background: PAPER };
+    ctx.fillStyle = r.background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.drawImage(img, r.x, r.y, r.w, r.h);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 async function raster(svg: string, w: number, h: number, scale: number, type: 'image/png' | 'image/jpeg') {

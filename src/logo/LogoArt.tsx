@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AddBlock, BoxPanel, FramePanel, ImagePanel } from './BoxControls';
 import { ContextMenu } from './ContextMenu';
+import type { Pose } from '../studio/animation';
 import { alignY, guidesFor, type EdgeY, type Guide } from './guides';
 import { pageScale, pointerDrag } from '../canvas/pointerDrag';
 import { choosePicture, ImageBlocks, ImageHandles, moved } from './ImageBlocks';
@@ -86,6 +87,8 @@ interface LogoArtProps {
   /** the frame the line's layout keeps to; null: the page inside its margins */
   frame: ImageBlock | null;
   onFrameChange: (frame: ImageBlock | null) => void;
+  /** while the animation shows an in-between: where things are on the way (and nothing can be edited) */
+  pose?: Pose | null;
 }
 
 const isSlot = (k: string): k is Slot => k === 'tip' || k === 'foot';
@@ -98,7 +101,7 @@ const isTyping = (t: EventTarget | null) =>
  * line's layout keeps to its frame and to the space they leave. Click anything to select it; Shift
  * adds text blocks to a selection; right-click the page to add a picture or text.
  */
-export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, images, onImagesChange, frame, onFrameChange }: LogoArtProps) {
+export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, images, onImagesChange, frame, onFrameChange, pose = null }: LogoArtProps) {
   // every text block's measured size, by key ('tip', 'foot', or a free block's id)
   const [sizes, setSizes] = useState<Record<string, Size>>({});
   const setters = useRef(new Map<string, (sz: Size) => void>());
@@ -133,15 +136,22 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
   };
 
   // ---- what takes its space first: pictures and free text; then the line's layout in its frame
-  const freeRects: Rect[] = texts.map((t) => {
+  // where a picture or a free block is: its own place, or on an animation's way between two
+  const rectOf = (i: ImageBlock) => pose?.imageRects[i.id] ?? imageRect(size, i);
+  const placeOf = (t: FreeText) => {
     const p = textPlace(size, t);
+    const q = pose?.textPos[t.id];
+    return q ? { ...p, x: q.x, y: q.y } : p;
+  };
+  const freeRects: Rect[] = texts.map((t) => {
+    const p = placeOf(t);
     return { x: p.x, y: p.y, w: sizes[t.id]?.w ?? 0, h: sizes[t.id]?.h ?? 0 };
   });
   const lineFrame = frame ?? defaultFrame(size);
-  const frameRect = imageRect(size, lineFrame);
+  const frameRect = pose?.frameRect ?? imageRect(size, lineFrame);
   const ins: Partial<Record<Slot, TextBoxIn>> = {};
   for (const s of shownSlots) ins[s] = { w: sizes[s]?.w ?? 0, h: sizes[s]?.h ?? 0 };
-  const taken = [...images.map((i) => imageRect(size, i)), ...freeRects];
+  const taken = [...images.map(rectOf), ...freeRects];
   const at = layoutLogo(size, ins, taken, frameRect);
   // and the line breaks around anything it would still cross
   const segments = lineSegments(at.line, taken);
@@ -309,7 +319,7 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
   const textBox = (k: string) => {
     const t = textOf(k)!;
     const free = !isSlot(k) ? (t as FreeText) : null;
-    const place = free ? textPlace(size, free) : null;
+    const place = free ? placeOf(free) : null;
     const box = free ? { x: place!.x, y: place!.y, w: 0 } : at.boxes[k as Slot];
     return (
       <TextBox
@@ -320,7 +330,8 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
         maxWidth={free ? size.w - 20 - place!.x : g.span(g.n)}
         text={t.text}
         textStyle={t.style ?? 'statement'}
-        textSize={t.size ?? TYPE_SIZE}
+        textSize={pose?.textSize[k] ?? t.size ?? TYPE_SIZE}
+        opacity={pose ? (pose.alpha[k] ?? 1) : 1}
         hyphens={!!t.hyphens}
         onText={(text) => {
           changeText(k, { text });
@@ -423,6 +434,8 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
           onChange={guidedImage}
           onDragEnd={() => setGuides([])}
           onPicture={fillImage}
+          rectFor={pose ? rectOf : undefined}
+          alphaFor={pose ? (i) => pose.alpha[i.id] ?? 1 : undefined}
           onDuplicate={(img) => {
             const id = crypto.randomUUID();
             onImagesChange((is) => [...is, { ...img, id }]);
@@ -454,7 +467,7 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
         />
       </svg>
       {keys.map(textBox)}
-      {primary && primaryText && (
+      {!pose && primary && primaryText && (
         <BoxPanel
           slot={primary as Slot}
           slots={picked as Slot[]}
@@ -473,7 +486,7 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
         />
       )}
       {/* the selected picture's handles, over the type and the line so each can be reached */}
-      {image && (
+      {!pose && image && (
         <ImageHandles
           size={size}
           image={image}
@@ -482,7 +495,7 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
           onDragEnd={() => setGuides([])}
         />
       )}
-      {image && (
+      {!pose && image && (
         <ImagePanel
           id={image.id}
           label={imageLabel(size, image)}
@@ -541,7 +554,7 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
           ]}
         />
       )}
-      {SLOTS.filter((s) => !blocks[s].on).map((s) => (
+      {!pose && SLOTS.filter((s) => !blocks[s].on).map((s) => (
         <AddBlock
           key={s}
           slot={s}

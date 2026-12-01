@@ -13,6 +13,8 @@ interface TextBoxProps {
   hyphens: boolean;
   /** its type size, design px */
   textSize: number;
+  /** faded, 0–1, while an animation brings it in or takes it out */
+  opacity?: number;
   onText: (text: string) => void;
   /** where a handle drag has taken a side (left or right), across the canvas in design px; the owner
    * snaps it to a column edge */
@@ -43,7 +45,7 @@ interface TextBoxProps {
 /** a text box on the canvas: click to select it, double-click to edit. It fits its text until a side's
  * handle is dragged (there's one each side), which sets its width in columns; double-clicking a handle
  * fits it again */
-export function TextBox({ box, text, textStyle, hyphens, textSize, onText, onEdge, onSize, width, maxWidth, selected, onSelect, onFit, editNow, slot, primary, onDragStart, onDragEnd }: TextBoxProps) {
+export function TextBox({ box, text, textStyle, hyphens, textSize, opacity = 1, onText, onEdge, onSize, width, maxWidth, selected, onSelect, onFit, editNow, slot, primary, onDragStart, onDragEnd }: TextBoxProps) {
   const [ref, size] = useElementSize<HTMLParagraphElement>();
   useEffect(() => onSize(size), [size, onSize]);
 
@@ -91,6 +93,7 @@ export function TextBox({ box, text, textStyle, hyphens, textSize, onText, onEdg
         maxWidth,
         transform: box ? `translate(${box.x}px, ${box.y}px)` : undefined,
         visibility: box && size.h > 0 ? undefined : 'hidden',
+        opacity: opacity < 1 ? opacity : undefined,
       }}
     >
       <EditableText

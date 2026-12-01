@@ -1,0 +1,182 @@
+/* the animation timeline: a small frosted panel, as the control panel; it opens at the top right, is
+   dragged by its bar, and widened or narrowed by its sides */
+.timeline {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 12;
+  box-sizing: border-box;
+  padding: 4px 6px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 6px 20px rgba(0, 0, 0, 0.06);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  user-select: none;
+  cursor: grab;
+}
+
+.timeline.is-dragging {
+  cursor: grabbing;
+}
+
+/* its sides: thin strips to widen or narrow it by */
+.tl-edge {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  width: 8px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.tl-edge-left {
+  left: -4px;
+}
+
+.tl-edge-right {
+  right: -4px;
+}
+
+.tl-bar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-bottom: 4px;
+}
+
+.tl-spacer {
+  flex: 1;
+}
+
+.tl-time {
+  margin: 0 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tl-of {
+  color: rgba(33, 33, 33, 0.45);
+}
+
+.tl-bar .scrub {
+  height: 22px;
+  padding-block: 0;
+}
+
+.tl-btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.tl-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.tl-btn:hover:not(:disabled) {
+  background: rgba(33, 33, 33, 0.08);
+}
+
+.tl-btn:disabled {
+  color: rgba(33, 33, 33, 0.3);
+  cursor: default;
+}
+
+.tl-btn[aria-pressed='false'] {
+  color: rgba(33, 33, 33, 0.4);
+}
+
+.tl-btn[aria-pressed='true'] {
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+/* the track: seconds marked along it, keyframes as diamonds, the playhead a line */
+.tl-track {
+  position: relative;
+  height: 24px;
+  margin: 0 6px;
+  border-radius: 6px;
+  background: rgba(33, 33, 33, 0.06);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.tl-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(33, 33, 33, 0.08);
+}
+
+.tl-tick span {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  color: rgba(33, 33, 33, 0.3);
+  font-size: 8px;
+}
+
+/* looping: the stretch after the last keyframe where the page eases back to the first */
+.tl-return {
+  position: absolute;
+  top: 50%;
+  height: 0;
+  border-top: 1px dashed rgba(33, 33, 33, 0.3);
+  pointer-events: none;
+}
+
+.tl-key {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin: 2px 0 0 -4.5px;
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  background: var(--paper);
+  transform: translateY(-50%) rotate(45deg);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+/* picked (Shift-click for several): ringed; the one shown on the page: filled */
+.tl-key.is-picked {
+  box-shadow: 0 0 0 2px rgba(255, 59, 92, 0.35);
+}
+
+.tl-key.is-active {
+  background: var(--ink);
+}
+
+.tl-key:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.tl-playhead {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  margin-left: -0.5px;
+  background: #ff3b5c;
+  pointer-events: none;
+}

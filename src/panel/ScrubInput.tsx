@@ -12,6 +12,8 @@ interface ScrubInputProps {
   unit?: string;
   /** several values that differ: shown as a dash until it's changed */
   mixed?: boolean;
+  /** what a pixel of scrub or an arrow press moves it by, and what it's rounded to (1: whole numbers) */
+  step?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
@@ -20,11 +22,15 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), h
  * A number to type or to drag: press on it and drag sideways to scrub the value (a step a pixel,
  * ten with Shift); click without dragging to type one. Up and down arrows step it while typing.
  */
-export function ScrubInput({ label, value, onChange, min, max, unit, mixed = false }: ScrubInputProps) {
+export function ScrubInput({ label, value, onChange, min, max, unit, mixed = false, step = 1 }: ScrubInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [scrubbing, setScrubbing] = useState(false);
-  const set = (v: number) => onChange(clamp(Math.round(v), min, max));
+  const round = (v: number) => Math.round(v / step) * step;
+  const decimals = step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(step)));
+  const show = (v: number) => v.toFixed(decimals);
+  const set = (v: number) => onChange(clamp(round(v), min, max));
+  const shownText = draft ?? (mixed ? '–' : show(value));
 
   const press = (down: ReactPointerEvent<HTMLDivElement>) => {
     // typing already: leave the pointer to the text
@@ -36,7 +42,7 @@ export function ScrubInput({ label, value, onChange, min, max, unit, mixed = fal
       bodyClass: 'scrubbing',
       onMove: (d, e) => {
         setScrubbing(true);
-        set(start + d.x * (e.shiftKey ? 10 : 1));
+        set(start + d.x * step * (e.shiftKey ? 10 : 1));
       },
       onEnd: (moved) => {
         setScrubbing(false);
@@ -65,8 +71,10 @@ export function ScrubInput({ label, value, onChange, min, max, unit, mixed = fal
         type="text"
         inputMode="numeric"
         aria-label={label || undefined}
-        value={draft ?? (mixed ? '–' : String(value))}
-        onFocus={() => setDraft(String(value))}
+        value={shownText}
+        // as wide as what it shows, so 3.00 s or 100 % fits, not cut off at three characters
+        style={{ width: `${Math.max(2, shownText.length)}ch` }}
+        onFocus={() => setDraft(show(value))}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -79,8 +87,8 @@ export function ScrubInput({ label, value, onChange, min, max, unit, mixed = fal
           } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
             const base = parseFloat(draft ?? '') || value;
-            const next = clamp(Math.round(base + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1)), min, max);
-            setDraft(String(next));
+            const next = clamp(round(base + (e.key === 'ArrowUp' ? 1 : -1) * step * (e.shiftKey ? 10 : 1)), min, max);
+            setDraft(show(next));
             onChange(next);
           }
         }}

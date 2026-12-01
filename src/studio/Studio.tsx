@@ -1,13 +1,17 @@
 import { CANVAS_MAX, CANVAS_MIN, Workspace } from '../canvas/Workspace';
 import { usePersistentState } from '../hooks/usePersistentState';
-import { useCallback, useEffect, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
+import { exportVideo } from '../export/exportVideo';
+import { cycleEnd, endOf, largestCanvas, poseAt, sortKeys, type AnimState, type Keyframe } from './animation';
+import { Timeline } from './Timeline';
 import { useHistory } from '../hooks/useHistory';
 import { CanvasGrid } from '../logo/CanvasGrid';
 import { LOGO_TEXT, LogoArt, type TextSlot } from '../logo/LogoArt';
 import { MonogramArt } from '../logo/MonogramArt';
 import { SLOTS, type FreeText, type ImageBlock, type Size, type Slot } from '../logo/layout';
 import { DEFAULT_LETTERS, type MonogramLetter, type MonogramLetterKey, type MonogramLine } from '../logo/monogram';
-import { EyeIcon, GridIcon, LineWeightIcon, OpenIcon, SaveIcon } from '../panel/icons';
+import { EyeIcon, GridIcon, LineWeightIcon, OpenIcon, SaveIcon, TimelineIcon } from '../panel/icons';
 import { chooseDesign, openDesign, saveDesign } from './designFile';
 import { ControlPanel, HistoryButtons, IconToggle, IconToggleRow, PanelSection, ScrubRow, SegmentedRow, SelectRow } from '../panel/ControlPanel';
 import { ExportRows } from '../panel/ExportRow';
@@ -99,6 +103,19 @@ const isLetters = (v: unknown): v is Record<MonogramLetterKey, MonogramLetter> =
   typeof v === 'object' &&
   v !== null &&
   (['f', 'a'] as const).every((k) => typeof (v as Record<string, MonogramLetter>)[k]?.text === 'string');
+const isKeys = (v: unknown): v is Keyframe[] =>
+  Array.isArray(v) &&
+  v.every(
+    (k) =>
+      k &&
+      typeof k.id === 'string' &&
+      typeof k.time === 'number' &&
+      k.state &&
+      isBlocks(k.state.blocks) &&
+      isTexts(k.state.texts) &&
+      isImages(k.state.images) &&
+      isFrame(k.state.frame),
+  );
 const isPercent = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 100;
 /** canvas sizes to start from, in design px, each in its usual orientation. Paper at 96 px an inch,
  * as browsers print */
@@ -128,17 +145,17 @@ const ORIENTATIONS = [
 ] as const;
 
 /** the line's three weights: Thin, the brand's hairline (a pixel on screen at any zoom, as the line
- * always was, and half a page px in exports); Regular, a page px; Bold, two */
+ * always was); Regular, a touch heavier; Bold, the heaviest, what Regular was */
 const LINE_WEIGHTS = [
   ['thin', <LineWeightIcon weight="thin" />, 'Thin: the hairline'],
-  ['regular', <LineWeightIcon weight="regular" />, 'Regular: 1 px'],
-  ['bold', <LineWeightIcon weight="bold" />, 'Bold: 2 px'],
+  ['regular', <LineWeightIcon weight="regular" />, 'Regular'],
+  ['bold', <LineWeightIcon weight="bold" />, 'Bold'],
 ] as const;
 type LineWeight = (typeof LINE_WEIGHTS)[number][0];
-/** each weight's width in the page's px, as exports draw it */
-const LINE_WIDTH: Record<LineWeight, string> = { thin: '0.5px', regular: '1px', bold: '2px' };
+/** each weight's width in the page's px, when the page is shown at full size */
+const LINE_WIDTH: Record<LineWeight, string> = { thin: '0.5px', regular: '0.75px', bold: '1px' };
 /** and the least each is drawn on screen, so they stay apart when the page is zoomed out */
-const LINE_MIN: Record<LineWeight, string> = { thin: '1px', regular: '1.5px', bold: '2.5px' };
+const LINE_MIN: Record<LineWeight, string> = { thin: '1px', regular: '1.25px', bold: '1.5px' };
 const MONOGRAM_LINES = [
   ['compact', 'Compact'],
   ['stretched', 'Stretched'],
@@ -193,6 +210,219 @@ export function Studio() {
   // and its weight, in the page's px
   const [lineWeight, setLineWeight] = usePersistentState<LineWeight>('fejer-brand.line-weight.v2', 'thin', oneOf(LINE_WEIGHTS));
 
+  // ---- the animation: keyframes of the page, a playhead, and whether it's playing or looping. A
+  // keyframe picked on the timeline is the page itself (edits go into it); otherwise, with the
+  // timeline open, the page shows the animation at the playhead
+  const [timelineOn, setTimelineOn] = usePersistentState('fejer-brand.timeline', false, isBool);
+  const [keys, setKeys] = usePersistentState<Keyframe[]>('fejer-brand.keyframes', [], isKeys);
+  const [loop, setLoop] = usePersistentState('fejer-brand.loop', true, isBool);
+  const [time, setTime] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  // the keyframes picked on the timeline (Shift-click for several), to move, space or delete together
+  const [pickedKeys, setPickedKeys] = useState<string[]>([]);
+  // rendering the animation to a video: the page runs through it frame by frame, and the export
+  // button shows how far it's got
+  const [rendering, setRendering] = useState(false);
+  const [videoProgress, setVideoProgress] = useState<string | null>(null);
+  const animState: AnimState = { blocks, texts, images, frame, lineOpacity, lineShown, lineWeight, canvas };
+  const showKey = (k: Keyframe) => {
+    setBlocks(k.state.blocks);
+    setTexts(k.state.texts);
+    setImages(k.state.images);
+    setFrame(k.state.frame);
+    setLineOpacity(k.state.lineOpacity);
+    setLineShown(k.state.lineShown);
+    if (oneOf(LINE_WEIGHTS)(k.state.lineWeight)) setLineWeight(k.state.lineWeight);
+    if (k.state.canvas && isCanvas(k.state.canvas)) setCanvas(k.state.canvas);
+    setActiveKey(k.id);
+    setTime(k.time);
+  };
+  // edits to the page while a keyframe is picked go into that keyframe
+  const animKey = JSON.stringify(animState);
+  useEffect(() => {
+    if (!activeKey || playing) return;
+    setKeys((ks) => ks.map((k) => (k.id === activeKey ? { ...k, state: animState } : k)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- animKey stands for animState
+  }, [animKey, activeKey, playing]);
+  const snapT = (t: number) => Math.max(0, +(Math.round(t / 0.05) * 0.05).toFixed(2));
+  const addKey = () => {
+    const id = crypto.randomUUID();
+    // at the playhead, or a second after the last if one's already there
+    const t = keys.some((k) => Math.abs(k.time - time) < 0.05) ? snapT(endOf(keys) + 1) : snapT(time);
+    // of what the page shows: the page itself if a keyframe's picked, else the keyframe the animation
+    // is nearest to at the playhead
+    const shownState = activeKey || !keys.length ? animState : nearestKey(time)!.state;
+    setKeys((ks) => [...ks, { id, time: t, state: shownState }]);
+    showKey({ id, time: t, state: shownState });
+    setPickedKeys([id]);
+  };
+  /** the keyframe nearest a time */
+  const nearestKey = (t: number) =>
+    keys.reduce<Keyframe | null>((a, k) => (!a || Math.abs(k.time - t) < Math.abs(a.time - t) ? k : a), null);
+  // scrubbing let go on (or very near) a keyframe picks it, to edit
+  const scrubEnd = (t: number) => {
+    const k = nearestKey(t);
+    if (k && Math.abs(k.time - t) < 0.08) {
+      showKey(k);
+      setPickedKeys([k.id]);
+    }
+  };
+  // a click on the page while it previews the animation picks the keyframe nearest the playhead, so
+  // the page can be edited again
+  useEffect(() => {
+    if (!(timelineOn && !activeKey && keys.length > 0)) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element).closest('.workspace .art')) return;
+      const k = nearestKey(timeRef.current);
+      if (k) {
+        setPlaying(false);
+        showKey(k);
+        setPickedKeys([k.id]);
+      }
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  });
+  const copyKey = (id: string) => {
+    const from = keys.find((k) => k.id === id);
+    const copy = crypto.randomUUID();
+    if (!from) return copy;
+    const t = snapT(from.time + 0.5);
+    setKeys((ks) => [...ks, { ...from, id: copy, time: t }]);
+    setActiveKey(copy);
+    setPickedKeys([copy]);
+    setTime(t);
+    return copy;
+  };
+  const retimeKeys = (times: Record<string, number>) => {
+    setKeys((ks) => ks.map((k) => (k.id in times ? { ...k, time: times[k.id] } : k)));
+    // the shown key moved: the playhead goes with it
+    if (activeKey && activeKey in times) setTime(times[activeKey]);
+  };
+  const deleteKeys = () => {
+    const gone = pickedKeys.length ? pickedKeys : activeKey ? [activeKey] : [];
+    if (!gone.length) return;
+    setKeys((ks) => ks.filter((k) => !gone.includes(k.id)));
+    setPickedKeys([]);
+    if (activeKey && gone.includes(activeKey)) setActiveKey(null);
+  };
+  const pickKey = (id: string, add: boolean) => {
+    const k = keys.find((x) => x.id === id);
+    if (!k) return;
+    if (add) {
+      const on = pickedKeys.includes(id);
+      setPickedKeys(on ? pickedKeys.filter((x) => x !== id) : [...pickedKeys, id]);
+      if (!on) showKey(k);
+    } else {
+      setPickedKeys([id]);
+      showKey(k);
+    }
+  };
+  const scrubTo = (t: number) => {
+    setActiveKey(null);
+    setPickedKeys([]);
+    setTime(t);
+  };
+  const play = (on: boolean) => {
+    if (on) {
+      setActiveKey(null);
+      const ks = sortKeys(keys);
+      if (ks.length && time >= cycleEnd(ks, loop)) setTime(ks[0].time);
+    }
+    setPlaying(on);
+  };
+  // playing: the playhead runs from the first keyframe to the last, round again if looping, else it
+  // stops on the last
+  const timeRef = useRef(time);
+  timeRef.current = time;
+  useEffect(() => {
+    if (!playing) return;
+    const ks = sortKeys(keys);
+    if (ks.length < 2) return setPlaying(false);
+    const start = ks[0].time;
+    // looping, a round runs on past the last keyframe, easing back to the first
+    const end = cycleEnd(ks, loop);
+    let last = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      let next = timeRef.current + (now - last) / 1000;
+      last = now;
+      if (next >= end) {
+        if (loop && end > start) next = start + ((next - start) % (end - start));
+        else {
+          timeRef.current = endOf(ks);
+          setTime(endOf(ks));
+          setPlaying(false);
+          return;
+        }
+      }
+      timeRef.current = next;
+      setTime(next);
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, keys, loop]);
+  // the page shows the animation while the timeline's open, no keyframe is picked and there's one to show
+  const posing = (timelineOn || rendering) && !activeKey && keys.length > 0;
+
+  /** the animation, first keyframe to last at 30 frames a second, to an MP4 */
+  const exportMp4 = async (scale: number) => {
+    const art = document.querySelector<HTMLElement>('.workspace .art');
+    const ks = sortKeys(keys);
+    if (!art || ks.length < 2) return;
+    const before = { time, activeKey };
+    const fps = 30;
+    const start = ks[0].time;
+    // looping, a full round, back to the first keyframe (its frame left off, so the video loops on
+    // itself without a repeat); else first keyframe to last
+    const frames = loop ? Math.max(2, Math.round((cycleEnd(ks, true) - start) * fps)) : Math.max(2, Math.round((endOf(ks) - start) * fps) + 1);
+    setPlaying(false);
+    flushSync(() => {
+      setActiveKey(null);
+      setRendering(true);
+    });
+    // a frame is ready once React has drawn it and the browser has laid it out (two frames on)
+    const settle = () =>
+      Promise.race([
+        new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+        new Promise<void>((r) => setTimeout(r, 120)),
+      ]);
+    try {
+      await exportVideo({
+        art,
+        frameSize: largestCanvas(ks, canvas),
+        frames,
+        fps,
+        scale,
+        baseName: 'fejer-atelier',
+        seek: async (i) => {
+          flushSync(() => setTime(start + i / fps));
+          await settle();
+        },
+        onProgress: (done, of) => setVideoProgress(`Rendering ${Math.round((done / of) * 100)}%`),
+      });
+    } finally {
+      setRendering(false);
+      setVideoProgress(null);
+      setTime(before.time);
+      const k = keys.find((x) => x.id === before.activeKey);
+      if (k) showKey(k);
+    }
+  };
+  // space plays and pauses while the timeline's open
+  useEffect(() => {
+    if (!timelineOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || isTyping(e.target) || (e.target as Element).closest?.('button')) return;
+      e.preventDefault();
+      play(!playing);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   // undo and redo cover the board: which logo, its blocks or line, and the canvas size (not the grid,
   // which is a view of it)
   const apply = useCallback(
@@ -217,7 +447,7 @@ export function Studio() {
   // ---- designs as files: save the page to a .json file, open one to bring its design back (an
   // undoable step, so opening the wrong one is a ⌘Z away)
   const save = () =>
-    saveDesign(doc).catch((e) => {
+    saveDesign({ ...doc, keyframes: keys }).catch((e) => {
       console.error(e);
       window.alert('The design couldn’t be saved.');
     });
@@ -239,6 +469,10 @@ export function Studio() {
           frame: take(d.frame, isFrame, frame),
           letters: take(d.letters, isLetters, letters),
         });
+        if (isKeys(d.keyframes)) {
+          setKeys(d.keyframes);
+          setActiveKey(null);
+        }
       })
       .catch((e: Error) => window.alert(e.message));
 
@@ -294,31 +528,76 @@ export function Studio() {
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo]);
 
+  // with the animation showing, the page is drawn from the pose at the playhead
+  const pose = posing ? poseAt(keys, time, canvas, loop) : null;
+
   return (
     <>
-      <Workspace canvas={canvas} onCanvasChange={setCanvas}>
-        {(size) => (
-          // the line's opacity reaches the line through a CSS variable, on screen and in the export
-          <div style={{ display: 'contents', '--line-opacity': lineShown ? lineOpacity / 100 : 0, '--line-width': LINE_WIDTH[lineWeight], '--line-min': LINE_MIN[lineWeight] } as CSSProperties} data-line-weight={lineWeight}>
+      <Workspace
+        canvas={pose ? pose.canvas : canvas}
+        // while the animation shows, the zoom holds on its largest page, so a page that grows or
+        // shrinks is seen to
+        fitTo={pose ? largestCanvas(keys, canvas) : undefined}
+        onCanvasChange={setCanvas}
+      >
+        {(size) => {
+          const shown = pose?.state ?? animState;
+          const weight = oneOf(LINE_WEIGHTS)(shown.lineWeight) ? shown.lineWeight : lineWeight;
+          const opacity = pose ? pose.lineOpacity : lineShown ? lineOpacity / 100 : 0;
+          return (
+          // the line's look reaches it through CSS variables, on screen and in the export
+          <div
+            style={{ display: 'contents', '--line-opacity': opacity, '--line-width': LINE_WIDTH[weight], '--line-min': LINE_MIN[weight] } as CSSProperties}
+            data-line-weight={weight}
+            data-posing={pose ? '' : undefined}
+          >
             {logo === 'wordmark' ? (
               <LogoArt
-                blocks={blocks}
+                blocks={shown.blocks}
                 onBlockChange={changeBlock}
-                texts={texts}
+                texts={shown.texts}
                 onTextsChange={setTexts}
-                images={images}
+                images={shown.images}
                 onImagesChange={setImages}
-                frame={frame}
+                frame={shown.frame}
                 onFrameChange={setFrame}
                 size={size}
+                pose={pose}
               />
             ) : (
               <MonogramArt line={monogramLine} size={size} letters={letters} onLetterChange={changeLetter} />
             )}
             {gridShown && <CanvasGrid width={size.w} />}
           </div>
-        )}
+          );
+        }}
       </Workspace>
+      {timelineOn && (
+        <Timeline
+          keys={keys}
+          onRetime={retimeKeys}
+          onCopyKey={copyKey}
+          time={time}
+          onTime={scrubTo}
+          playing={playing}
+          onPlay={play}
+          loop={loop}
+          onLoop={setLoop}
+          active={activeKey}
+          selected={pickedKeys}
+          onSelect={pickKey}
+          onAdd={addKey}
+          onDelete={deleteKeys}
+          onScrubEnd={scrubEnd}
+          onClose={() => {
+            setPlaying(false);
+            setTimelineOn(false);
+            // edits no longer go into a keyframe
+            setActiveKey(null);
+            setPickedKeys([]);
+          }}
+        />
+      )}
       <ControlPanel
         header={<HistoryButtons onUndo={undo} onRedo={redo} canUndo={history.canUndo} canRedo={history.canRedo} />}
       >
@@ -379,6 +658,21 @@ export function Studio() {
           }
         />
 
+        <PanelSection title="Animation" />
+        <IconToggleRow
+          label="Timeline"
+          on={timelineOn}
+          onChange={(on) => {
+            setTimelineOn(on);
+            if (!on) {
+              setPlaying(false);
+              setActiveKey(null);
+            }
+          }}
+          icon={<TimelineIcon />}
+          title={timelineOn ? 'Hide the timeline' : 'Show the timeline'}
+        />
+
         <PanelSection title="Guides" />
         <IconToggleRow
           label="Grid"
@@ -389,7 +683,7 @@ export function Studio() {
         />
 
         <PanelSection title="Export" />
-        <ExportRows />
+        <ExportRows onVideo={keys.length >= 2 ? exportMp4 : undefined} progress={videoProgress} />
       </ControlPanel>
     </>
   );

@@ -8,7 +8,8 @@ import './Workspace.css';
 const FIT_MARGIN = 80;
 /** the canvas never grows closer than this to the workspace's edges while dragged, px */
 const DRAG_MARGIN = 40;
-export const CANVAS_MIN = 100;
+/** the smallest a page goes, either way, design px */
+export const CANVAS_MIN = 300;
 export const CANVAS_MAX = 10000;
 
 type Edge = 'n' | 's' | 'e' | 'w';
@@ -19,6 +20,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), h
 interface WorkspaceProps {
   /** the canvas size in design px */
   canvas: Size;
+  /** the size the zoom is fitted to, if not the canvas's own: the largest page while an animation
+   * changes its size, so the zoom holds still */
+  fitTo?: Size;
   onCanvasChange: (size: Size) => void;
   /** what's drawn on the canvas, laid out in design px at the canvas's current size */
   children: (size: Size) => ReactNode;
@@ -29,12 +33,13 @@ interface WorkspaceProps {
  * scaled down when it doesn't. Its edge handles resize it from the centre, so it grows on both sides;
  * the readouts show its size and take a typed one on double-click.
  */
-export function Workspace({ canvas, onCanvasChange, children }: WorkspaceProps) {
+export function Workspace({ canvas, fitTo, onCanvasChange, children }: WorkspaceProps) {
   const [areaRef, area] = useElementSize<HTMLElement>();
   // while a handle is dragged, the size it asks for, at the scale the drag started with
   const [live, setLive] = useState<{ size: Size; scale: number } | null>(null);
 
-  const fit = Math.min(1, (area.w - FIT_MARGIN * 2) / canvas.w, (area.h - FIT_MARGIN * 2) / canvas.h);
+  const fitSize = fitTo ?? canvas;
+  const fit = Math.min(1, (area.w - FIT_MARGIN * 2) / fitSize.w, (area.h - FIT_MARGIN * 2) / fitSize.h);
   const scale = live?.scale ?? Math.max(fit, 0.01);
   const design = live?.size ?? canvas;
 
