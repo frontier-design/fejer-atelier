@@ -289,6 +289,38 @@
   height: 14px;
 }
 
+/* the layouts to start from: three buttons, each a small drawing of its layout over its name */
+.cp-presets {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.cp-presets button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(33, 33, 33, 0.06);
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cp-presets button:hover {
+  background: rgba(33, 33, 33, 0.12);
+}
+
+.cp-presets button:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
+
 /* a row of actions across both columns: save and open */
 .cp-actions {
   grid-column: 1 / -1;

@@ -15,6 +15,7 @@ import { EyeIcon, GridIcon, InkIcon, LineWeightIcon, OpenIcon, SaveIcon, Timelin
 import { chooseDesign, openDesign, saveDesign } from './designFile';
 import { ControlPanel, HistoryButtons, IconToggle, IconToggleRow, PanelSection, ScrubRow, SegmentedRow, SelectRow } from '../panel/ControlPanel';
 import { ExportRows } from '../panel/ExportRow';
+import { layoutPreset, PresetThumb, type LayoutPreset } from './presets';
 
 /** which logo is on the canvas: the two-line wordmark or the F/A monogram */
 type Logo = 'wordmark' | 'monogram';
@@ -531,6 +532,24 @@ export function Studio() {
     };
   });
   const { undo, redo } = history;
+
+  // a layout to start from (see presets): the line and its ends, the pictures and the type's colour,
+  // set in one go, a step ⌘Z takes back
+  const LAYOUTS: [LayoutPreset, string, string][] = [
+    ['statement', 'Statement', 'The line corner to corner, the statement at its tip, the logo at its foot'],
+    ['bleed', 'Full bleed', 'The same over a picture filling the page, the type and line white'],
+    ['split', 'Split', 'A picture down the left half, the line and its type across the right'],
+  ];
+  const applyPreset = (kind: LayoutPreset) => {
+    const p = layoutPreset(kind, canvas, { blocks, images }, { statement: STATEMENT, logo: LOGO_TEXT });
+    setLogo('wordmark');
+    setBlocks(p.blocks);
+    setImages(p.images);
+    setTexts([]);
+    setFrame(p.frame);
+    setInk(p.ink);
+    setLineShown(true);
+  };
   const preset = presetOf(canvas);
 
   // ⌘Z undoes, ⇧⌘Z (or Ctrl+Y) redoes; while typing, they're the text's own
@@ -636,6 +655,16 @@ export function Studio() {
             <OpenIcon />
             Open
           </button>
+        </div>
+
+        <PanelSection title="Layout" />
+        <div className="cp-presets">
+          {LAYOUTS.map(([kind, name, title]) => (
+            <button key={kind} type="button" onClick={() => applyPreset(kind)} title={title}>
+              <PresetThumb kind={kind} />
+              {name}
+            </button>
+          ))}
         </div>
 
         <PanelSection title="Page" />
