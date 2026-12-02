@@ -11,7 +11,7 @@ import { LOGO_TEXT, LogoArt, type TextSlot } from '../logo/LogoArt';
 import { MonogramArt } from '../logo/MonogramArt';
 import { SLOTS, type FreeText, type ImageBlock, type Size, type Slot } from '../logo/layout';
 import { DEFAULT_LETTERS, type MonogramLetter, type MonogramLetterKey, type MonogramLine } from '../logo/monogram';
-import { EyeIcon, GridIcon, InkIcon, LineWeightIcon, OpenIcon, SaveIcon, TimelineIcon } from '../panel/icons';
+import { EyeIcon, GridIcon, InkIcon, LayoutIcon, LineWeightIcon, OpenIcon, SaveIcon, TimelineIcon } from '../panel/icons';
 import { chooseDesign, openDesign, saveDesign } from './designFile';
 import { ControlPanel, HistoryButtons, IconToggle, IconToggleRow, PanelSection, ScrubRow, SegmentedRow, SelectRow } from '../panel/ControlPanel';
 import { ExportRows } from '../panel/ExportRow';
@@ -29,7 +29,13 @@ const LOGOS = [
 ] as const;
 /** the blocks as they start, as the web hero: the statement at the tip, the logo at the foot */
 const STATEMENT =
-  'Behind every weightless guest experience, a synchronized\ncollective is actively delivering the extraordinary.';
+  'Behind every weightless guest experience, a synchronized\ncollective is actively visioning the extraordinary.';
+/** the statement as it was first written ('delivering'): a block still saying it takes the new one */
+const OLD_STATEMENT = 'Behind every weightless guest experience, a synchronized collective is actively delivering the extraordinary.';
+const sameWords = (a: string, b: string) => a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();
+/** a block saying the old statement says the new one, its line breaks kept where they fall the same */
+const renewed = (b: TextSlot): TextSlot =>
+  sameWords(b.text, OLD_STATEMENT) ? { ...b, text: b.text.replace(/delivering/i, (w) => (w[0] === 'D' ? (w === 'DELIVERING' ? 'VISIONING' : 'Visioning') : 'visioning')) } : b;
 const DEFAULT_BLOCKS: Record<Slot, TextSlot> = {
   tip: { on: true, text: STATEMENT, cols: null, style: 'statement' },
   foot: { on: true, text: LOGO_TEXT, cols: null, style: 'statement' },
@@ -188,6 +194,11 @@ const isCanvas = (v: unknown): v is Size => {
 export function Studio() {
   const [logo, setLogo] = usePersistentState<Logo>('fejer-brand.logo-kind', 'wordmark', oneOf(LOGOS));
   const [blocks, setBlocks] = usePersistentState('fejer-brand.blocks.v2', startingBlocks, isBlocks);
+  // the statement's old wording, saved on this page before it changed, takes the new
+  useEffect(() => {
+    if (SLOTS.some((s) => renewed(blocks[s]) !== blocks[s])) setBlocks((bs) => ({ tip: renewed(bs.tip), foot: renewed(bs.foot) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on opening
+  }, []);
   const changeBlock = (slot: Slot, change: Partial<TextSlot>) =>
     setBlocks((bs) => ({ ...bs, [slot]: { ...bs[slot], ...change } }));
   const [gridShown, setGridShown] = usePersistentState('fejer-brand.grid', false, isBool);
@@ -388,7 +399,7 @@ export function Studio() {
   const posing = (timelineOn || rendering) && !activeKey && keys.length > 0;
 
   /** the animation, first keyframe to last at 30 frames a second, to an MP4 */
-  const exportMp4 = async (scale: number, transparent: boolean) => {
+  const exportMp4 = async (scale: number, transparent: boolean, alphaFormat: 'mov' | 'webm') => {
     const art = document.querySelector<HTMLElement>('.workspace .art');
     const ks = sortKeys(keys);
     if (!art || ks.length < 2) return;
@@ -412,6 +423,7 @@ export function Studio() {
     try {
       return await exportVideo({
         transparent,
+        alphaFormat,
         art,
         frameSize: largestCanvas(ks, canvas),
         frames,
@@ -660,8 +672,8 @@ export function Studio() {
         <PanelSection title="Layout" />
         <div className="cp-presets">
           {LAYOUTS.map(([kind, name, title]) => (
-            <button key={kind} type="button" onClick={() => applyPreset(kind)} title={title}>
-              {name}
+            <button key={kind} type="button" onClick={() => applyPreset(kind)} title={`${name}: ${title}`} aria-label={name}>
+              <LayoutIcon kind={kind} />
             </button>
           ))}
         </div>

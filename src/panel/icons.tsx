@@ -203,3 +203,14 @@ export const TimelineIcon = () => (
     <path d="M4 4.25 5.75 6 4 7.75 2.25 6 4 4.25ZM10 4.25 11.75 6 10 7.75 8.25 6 10 4.25Z" />
   </Icon>
 );
+
+/** the layouts, as small pages in two colours, the ink and the paper: the picture's place filled in.
+ * Feature: the picture at the top right; Wide: across the top; Full bleed: the whole page. The same
+ * stroke as the panel's other icons, and about the size of the colour circles */
+export const LayoutIcon = ({ kind }: { kind: 'feature' | 'wide' | 'bleed' }) => (
+  <Icon>
+    {kind === 'feature' && <rect x="6.5" y="1.5" width="5" height="6" fill="currentColor" stroke="none" />}
+    {kind === 'wide' && <rect x="2.25" y="1.5" width="9.5" height="6" fill="currentColor" stroke="none" />}
+    <rect x="2.25" y="1.5" width="9.5" height="11" rx="1" fill={kind === 'bleed' ? 'currentColor' : 'none'} />
+  </Icon>
+);

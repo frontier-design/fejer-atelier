@@ -104,9 +104,7 @@ export function Sections({ rootRef }: { rootRef: RefObject<HTMLDivElement | null
             sizes="(max-width: 759px) 34vw, 26vw"
             alt="A sandy path between trees"
           />
-          <Label n="02" className="services-hospitality-label">
-            Hospitality Design
-          </Label>
+          <SplitLines className="label services-hospitality-label" lines={['Hospitality', 'Design']} reveal />
           <Body className="services-hospitality">
             Hotels & resorts: guest experience and operational efficiency designed together. Hospitality-led spaces: branded residences, amenities, wellness and mixed-use. Approvals & alignment: persuasive presentations that bring councils and stakeholders along.
           </Body>
@@ -119,9 +117,7 @@ export function Sections({ rootRef }: { rootRef: RefObject<HTMLDivElement | null
             sizes="(max-width: 759px) 75vw, 34vw"
             alt="Sunlit terrazzo stairs"
           />
-          <Label n="01" className="services-insight-label">
-            Insight &amp; Concept
-          </Label>
+          <SplitLines className="label services-insight-label" lines={['Insight &', 'Concept']} reveal />
           <Body className="services-insight">
             Rapid concept studies: quick, visual studies that show what a site can become. Guest arrival & planning: plans for arrival and flow, even on a tight or historic site. Feasibility: zoning, program and pro forma worked out alongside the design.
           </Body>
@@ -135,9 +131,7 @@ export function Sections({ rootRef }: { rootRef: RefObject<HTMLDivElement | null
           sizes="(max-width: 759px) 100vw, 50vw"
           alt="A pool and the sea beyond, seen between dark doors"
         />
-        <Label n="03" className="delivery-label">
-          Delivery &amp; Partnership
-        </Label>
+        <SplitLines className="label delivery-label" lines={['Delivery &', 'Partnership']} reveal />
         <Body className="delivery-text">
             Design coordination: bringing consultants, operators and brands together. Partnering with local architects: registered local or design architects in any jurisdiction. Responsive communication: disciplined systems that keep clients informed.
           </Body>

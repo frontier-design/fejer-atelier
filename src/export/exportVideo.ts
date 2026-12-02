@@ -1,11 +1,13 @@
 // The animation as a video. Each frame is the page drawn at that moment, the same way the image exports
 // draw it (type as outlines, pictures cropped to their blocks), then encoded in the browser
-// (WebCodecs): H.264 in an MP4, or with a transparent background (which MP4 can't carry), VP9 with its
-// alpha in a WebM (see webmAlpha); where the browser can't encode VP9, a zip of transparent PNG
-// frames, which editing apps take as an image sequence.
+// (WebCodecs): H.264 in an MP4, or with a transparent background (which MP4 can't carry) either a
+// QuickTime .mov in ProRes 4444, for editing apps and Keynote (see movProres), or VP9 with its alpha in a
+// WebM, for the
+// web (see webmAlpha); where the browser can't encode VP9, a zip of transparent PNG frames.
 
 import { zipSync } from 'fflate';
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
+import { proresMov } from './movProres';
 import { alphaWebm } from './webmAlpha';
 import { canvasSvg, download, drawSvg } from './exportCanvas';
 
@@ -23,6 +25,8 @@ interface VideoOptions {
   baseName: string;
   /** no paper and no grey: only the pictures, the type and the line */
   transparent?: boolean;
+  /** a transparent video's file: QuickTime (.mov) for editing apps, or WebM for the web */
+  alphaFormat?: 'mov' | 'webm';
 }
 
 /** around a page smaller than the video: the studio's workspace grey */
@@ -97,7 +101,7 @@ function pngSink(frames: number): Sink {
 }
 
 /** the video's file, and how it was made (a transparent one may have had to be a PNG sequence) */
-export async function exportVideo({ art, frameSize, frames, fps, scale, seek, onProgress, baseName, transparent = false }: VideoOptions) {
+export async function exportVideo({ art, frameSize, frames, fps, scale, seek, onProgress, baseName, transparent = false, alphaFormat = 'mov' }: VideoOptions) {
   await document.fonts.ready;
   const w = frameSize.w;
   const h = frameSize.h;
@@ -115,6 +119,10 @@ export async function exportVideo({ art, frameSize, frames, fps, scale, seek, on
       muxer.finalize();
       return new Blob([muxer.target.buffer], { type: 'video/mp4' });
     }, 'mp4');
+  } else if (alphaFormat === 'mov') {
+    // the frames first (the first half of the way), then ProRes encoding them (the second)
+    const mov = proresMov(fps, (share) => onProgress?.(frames + Math.round(share * frames), frames * 2));
+    sink = { add: (c) => mov.add(c), finish: async () => ({ blob: await mov.finish(), ext: 'mov' }) };
   } else {
     const alpha = await alphaWebm(width, height, fps, bitrate);
     sink = alpha ? { add: alpha.add, finish: async () => ({ blob: await alpha.finish(), ext: 'webm' }) } : pngSink(frames);
@@ -135,7 +143,7 @@ export async function exportVideo({ art, frameSize, frames, fps, scale, seek, on
       transparent,
     );
     await sink.add(canvas, i);
-    onProgress?.(i + 1, frames);
+    onProgress?.(i + 1, transparent && alphaFormat === 'mov' ? frames * 2 : frames);
   }
   const { blob, ext } = await sink.finish();
   download(blob, `${baseName}-${Math.round(w)}x${Math.round(h)}@${scale}x${transparent ? '-transparent' : ''}.${ext}`);

@@ -18,6 +18,14 @@ const BACKGROUNDS = [
 ] as const;
 type Background = (typeof BACKGROUNDS)[number][0];
 const isBackground = (v: unknown): v is Background => BACKGROUNDS.some(([b]) => b === v);
+/** a transparent video's file: QuickTime for After Effects, Premiere, Final Cut and Keynote; WebM for
+ * browsers and the web */
+const ALPHA_FORMATS = [
+  ['mov', 'MOV'],
+  ['webm', 'WebM'],
+] as const;
+type AlphaFormat = (typeof ALPHA_FORMATS)[number][0];
+const isAlphaFormat = (v: unknown): v is AlphaFormat => ALPHA_FORMATS.some(([f]) => f === v);
 const SCALES = [1, 2, 3, 4];
 const SCALE_OPTIONS = SCALES.map((n) => [String(n), `${n}×`] as const);
 const isFormat = (v: unknown): v is Format => FORMATS.some(([f]) => f === v);
@@ -33,12 +41,13 @@ export function ExportRows({
 }: {
   /** renders the animation; transparent, it comes back as WebM with alpha, or where the browser can't
    * encode that, a zip of PNG frames: the file's extension says which */
-  onVideo?: (scale: number, transparent: boolean) => Promise<string | undefined>;
+  onVideo?: (scale: number, transparent: boolean, alphaFormat: AlphaFormat) => Promise<string | undefined>;
   progress?: string | null;
 }) {
   const [stored, setFormat] = usePersistentState<Format>('fejer-brand.export-format', 'png', isFormat);
   const [scale, setScale] = usePersistentState('fejer-brand.export-scale', 2, isScale);
   const [background, setBackground] = usePersistentState<Background>('fejer-brand.export-background', 'paper', isBackground);
+  const [alphaFormat, setAlphaFormat] = usePersistentState<AlphaFormat>('fejer-brand.export-alpha-format', 'mov', isAlphaFormat);
   const [busy, setBusy] = useState(false);
   const formats = onVideo ? FORMATS : FORMATS.filter(([f]) => f !== 'mp4');
   // MP4 chosen before, but no animation now: back to PNG
@@ -54,7 +63,7 @@ export function ExportRows({
     setBusy(true);
     try {
       if (format === 'mp4') {
-        const ext = await onVideo!(scale, transparent);
+        const ext = await onVideo!(scale, transparent, alphaFormat);
         if (ext?.endsWith('zip'))
           window.alert('This browser can’t encode a WebM video, so the transparent video was saved as a zip of transparent PNG frames (30 a second). Editing apps (After Effects, Premiere, Resolve) import them as an image sequence.');
       } else await exportCanvas(art, format, scale, 'fejer-atelier', transparent);
@@ -71,13 +80,16 @@ export function ExportRows({
       <SelectRow label="File" options={formats} value={format} onChange={setFormat} />
       {/* SVG and PDF are vector: no scale to choose */}
       {canClear && <SegmentedRow label="Background" options={BACKGROUNDS} value={background} onChange={setBackground} />}
+      {format === 'mp4' && transparent && (
+        <SegmentedRow label="Format" options={ALPHA_FORMATS} value={alphaFormat} onChange={setAlphaFormat} />
+      )}
       {raster && <SegmentedRow label="Scale" options={SCALE_OPTIONS} value={String(scale)} onChange={(v) => setScale(Number(v))} />}
       <button type="button" className="cp-button cp-wide" onClick={run} disabled={busy}>
         {busy
           ? (progress ?? 'Exporting…')
           : format === 'mp4'
             ? transparent
-              ? 'Export transparent video'
+              ? `Export transparent ${alphaFormat === 'mov' ? 'MOV' : 'WebM'}`
               : 'Export MP4'
             : `Export ${transparent ? 'transparent ' : ''}${FORMATS.find(([f]) => f === format)![1]}`}
       </button>

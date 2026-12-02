@@ -289,7 +289,7 @@
   height: 14px;
 }
 
-/* the layouts to start from: a row of three, by name */
+/* the layouts to start from: a row of three, each a small page (its name in its tooltip) */
 .cp-presets {
   grid-column: 1 / -1;
   display: grid;
@@ -298,6 +298,10 @@
 }
 
 .cp-presets button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   height: var(--control-h);
   padding: 0 6px;
   border: 0;
@@ -307,6 +311,12 @@
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.cp-presets svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 
 .cp-presets button:hover {

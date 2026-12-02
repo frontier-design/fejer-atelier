@@ -37,7 +37,7 @@ function HeroRow({ light = false, line }: { light?: boolean; line?: ReactNode })
       <SplitLines
         className="hero-statement"
         from={1}
-        text="Behind every weightless guest experience, a synchronized collective is actively delivering the extraordinary."
+        text="Behind every weightless guest experience, a synchronized collective is actively visioning the extraordinary."
       />
       <nav className="hero-nav" aria-label={light ? undefined : 'Main'}>
         {NAV.map((item, k) => (
