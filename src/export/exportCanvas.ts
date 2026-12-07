@@ -286,7 +286,7 @@ export async function drawSvg(
   }
 }
 
-async function raster(svg: string, w: number, h: number, scale: number, type: 'image/png' | 'image/jpeg', transparent = false) {
+export async function raster(svg: string, w: number, h: number, scale: number, type: 'image/png' | 'image/jpeg', transparent = false) {
   const img = new Image();
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {

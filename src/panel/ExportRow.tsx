@@ -58,7 +58,7 @@ export function ExportRows({
   const transparent = canClear && background === 'transparent';
 
   const run = async () => {
-    const art = document.querySelector<HTMLElement>('.workspace .art');
+    const art = document.querySelector<HTMLElement>('.workspace .board.is-active .art');
     if (!art || busy) return;
     setBusy(true);
     try {

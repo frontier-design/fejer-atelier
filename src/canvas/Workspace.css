@@ -1,14 +1,64 @@
-/* the workspace: the whole viewport, dark, the canvas centred on it */
+/* the workspace: the whole viewport, the boards on it (placed by the workspace, in screen px) */
 .workspace {
   position: fixed;
   inset: 0;
-  display: grid;
-  place-items: center;
+  overflow: hidden;
   background: var(--stage);
 }
 
 .board {
-  position: relative;
+  position: absolute;
+}
+
+/* a board not being edited: drawn as it is, nothing on it to pick up; a click on it edits it */
+.board.is-other {
+  cursor: pointer;
+}
+
+.board.is-other .art {
+  pointer-events: none;
+}
+
+.board.is-other::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  outline: 1px solid transparent;
+  transition: outline-color 0.15s;
+}
+
+.board.is-other:hover::after {
+  outline-color: rgba(33, 33, 33, 0.35);
+}
+
+/* a board's name, over its top-left corner */
+.board-name {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  max-width: 100%;
+  margin-bottom: 9px;
+  overflow: hidden;
+  color: #8a8a8a;
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.board-name.is-current {
+  color: var(--stage-ink);
+}
+
+.board-name-input {
+  width: 160px;
+  padding: 1px 0;
+  border: 0;
+  border-bottom: 1px solid var(--stage-ink);
+  background: transparent;
+  color: var(--stage-ink);
+  font: inherit;
+  font-size: 11px;
+  outline: none;
 }
 
 /* the canvas itself, in design px, scaled to the board; everything on it is clipped to it */
@@ -108,4 +158,98 @@
 body.resizing,
 body.resizing * {
   user-select: none;
+}
+
+/* Space held: the hand, to move the view; while it moves, the closed hand */
+.workspace.is-hand,
+.workspace.is-hand * {
+  cursor: grab !important;
+}
+
+.workspace.is-panning,
+.workspace.is-panning *,
+body.panning,
+body.panning * {
+  cursor: grabbing !important;
+}
+
+/* a board's name: what it's moved by */
+.board-name {
+  cursor: grab;
+  user-select: none;
+}
+
+body.moving-board,
+body.moving-board * {
+  cursor: grabbing !important;
+}
+
+/* Option-drag: a copy is being made */
+body.copying-board,
+body.copying-board * {
+  cursor: copy !important;
+}
+
+/* the edited board selected as a whole (by its name): a ring round it */
+.board.is-picked::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border: 1.5px solid #3b82f6;
+  pointer-events: none;
+}
+
+.board.is-picked .board-name {
+  color: #3b82f6;
+}
+
+/* the zoom, in the top-right corner: as the panel, frosted */
+.zoom-bar {
+  position: fixed;
+  z-index: 11;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 6px 20px rgba(0, 0, 0, 0.06);
+  font-family: var(--font-sans);
+  font-size: 11px;
+}
+
+.zoom-bar button {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.zoom-bar button:hover {
+  background: rgba(33, 33, 33, 0.08);
+}
+
+.zoom-bar .zoom-level {
+  min-width: 42px;
+}
+
+/* a smart guide: a thin red line where a dragged board lines up with others (as the page's own guides) */
+.board-guide {
+  position: absolute;
+  z-index: 5;
+  background: #ff3b5c;
+  pointer-events: none;
 }

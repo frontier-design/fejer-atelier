@@ -76,5 +76,14 @@ export function useHistory<T>(doc: T, apply: (doc: T) => void) {
 
   const undo = useCallback(() => step(past, future), [step]);
   const redo = useCallback(() => step(future, past), [step]);
-  return { undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
+  /** a fresh start: no steps back or forward, and the next state (a different board, a file opened)
+   * taken as the starting point, not as a step */
+  const reset = useCallback(() => {
+    past.current = [];
+    future.current = [];
+    applying.current = true;
+    last.current = { at: 0, gesture: -1 };
+    bump();
+  }, []);
+  return { undo, redo, reset, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
 }

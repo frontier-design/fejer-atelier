@@ -58,6 +58,13 @@
   grid-template-columns: auto auto;
   align-items: center;
   gap: 6px 10px;
+  /* taller than the window, the rows scroll inside the panel (its head stays put) */
+  max-height: calc(100vh - 32px - 30px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  /* room for the focus rings of the controls at its edges */
+  margin: 0 -4px;
+  padding: 0 4px 2px;
 }
 
 .cp-rows > .cp-segs {
@@ -365,4 +372,20 @@
   justify-content: center;
   width: 28px;
   padding: 0;
+}
+
+/* an action across the whole row (the logo pack) */
+.cp-actions button.cp-span {
+  grid-column: 1 / -1;
+}
+
+.cp-actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* the animation presets: one row, as many as there are */
+.cp-actions.cp-motions button {
+  padding: 0 4px;
+  white-space: nowrap;
 }

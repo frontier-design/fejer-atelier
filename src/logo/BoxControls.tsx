@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Point, Slot } from './layout';
 import { TYPE_SIZE_MAX, TYPE_SIZE_MIN, type TextStyle } from './LogoArt';
@@ -67,7 +67,7 @@ export function BoxPanel({
   useLayoutEffect(() => {
     const place = () => {
       const panel = ref.current;
-      const block = document.querySelector(`.text-box[data-slot="${slot}"]`);
+      const block = document.querySelector(`.board.is-active .text-box[data-slot="${slot}"]`);
       if (!panel || !block) return;
       const r = block.getBoundingClientRect();
       const keepX = (x: number) => Math.min(Math.max(x, PANEL_GAP), window.innerWidth - panel.offsetWidth - PANEL_GAP);
@@ -77,7 +77,7 @@ export function BoxPanel({
       if (many) {
         // several: centred on the middle between them, so each route is about as long as the other
         const cs = slots
-          .map((s) => document.querySelector(`.text-box[data-slot="${s}"]`)?.getBoundingClientRect())
+          .map((s) => document.querySelector(`.board.is-active .text-box[data-slot="${s}"]`)?.getBoundingClientRect())
           .filter((b): b is DOMRect => !!b)
           .map(centre);
         const mx = cs.reduce((a, c) => a + c.x, 0) / cs.length;
@@ -96,7 +96,7 @@ export function BoxPanel({
       if (!svg) return;
       const p = { left: x, top: y, right: x + panel.offsetWidth, bottom: y + panel.offsetHeight };
       slots.forEach((s, i) => {
-        const b = document.querySelector(`.text-box[data-slot="${s}"]`)?.getBoundingClientRect();
+        const b = document.querySelector(`.board.is-active .text-box[data-slot="${s}"]`)?.getBoundingClientRect();
         const route = svg.children[i] as SVGPathElement | undefined;
         if (!b || !route) return;
         route.setAttribute('d', subway(nearest(b, centre(p)), nearest(p, centre(b))));
@@ -224,20 +224,35 @@ const nearest = (r: Rect, p: Pt) => ({
  * block, one adding the logo, level with the end on the side away from the line.
  */
 export function AddBlock({ slot, at, onAddText, onAddLogo }: { slot: Slot; at: Point; onAddText: () => void; onAddLogo: () => void }) {
+  // drawn over the board, not inside the page (which clips what crosses its edge), so the buttons can
+  // stand out past it: placed at the line's end, the page's scale applied by hand
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [host, setHost] = useState<{ el: HTMLElement; scale: number } | null>(null);
+  useLayoutEffect(() => {
+    const art = anchor.current?.closest<HTMLElement>('.art');
+    const board = art?.parentElement;
+    if (!art || !board) return;
+    const scale = board.offsetWidth / art.offsetWidth || 1;
+    if (host?.el !== board || Math.abs((host?.scale ?? 0) - scale) > 1e-6) setHost({ el: board, scale });
+  });
   return (
-    <div
-      className={`add-text add-text-${slot}`}
-      style={{ transform: `translate(${at.x}px, ${at.y}px) scale(var(--inv-scale, 1))` }}
-    >
-      <div className="add-text-buttons">
-        <button type="button" onClick={onAddText}>
-          + Text
-        </button>
-        <button type="button" onClick={onAddLogo}>
-          + Logo
-        </button>
-      </div>
-    </div>
+    <>
+      <span ref={anchor} hidden />
+      {host &&
+        createPortal(
+          <div className={`add-text add-text-${slot}`} style={{ transform: `translate(${at.x * host.scale}px, ${at.y * host.scale}px)` }}>
+            <div className="add-text-buttons">
+              <button type="button" onClick={onAddText}>
+                + Text
+              </button>
+              <button type="button" onClick={onAddLogo}>
+                + Logo
+              </button>
+            </div>
+          </div>,
+          host.el,
+        )}
+    </>
   );
 }
 
@@ -271,7 +286,7 @@ export function ImagePanel({
   useLayoutEffect(() => {
     const place = () => {
       const panel = ref.current;
-      const block = document.querySelector(`.image-block[data-image="${id}"]`);
+      const block = document.querySelector(`.board.is-active .image-block[data-image="${id}"]`);
       if (!panel || !block) return;
       const r = block.getBoundingClientRect();
       const x = Math.min(Math.max(r.left, PANEL_GAP), window.innerWidth - panel.offsetWidth - PANEL_GAP);
@@ -326,7 +341,7 @@ export function FramePanel({ label, canReset, onReset }: { label: string; canRes
   useLayoutEffect(() => {
     const place = () => {
       const panel = ref.current;
-      const frame = document.querySelector('.line-frame-outline');
+      const frame = document.querySelector('.board.is-active .line-frame-outline');
       if (!panel || !frame) return;
       const r = frame.getBoundingClientRect();
       // inside the frame's top-left corner, where it's out of the line's way
