@@ -6,7 +6,10 @@ import type { Size } from '../logo/layout';
 import './Workspace.css';
 
 /** room kept around the canvas when it's fitted to the workspace, px */
-const FIT_MARGIN = 80;
+const FIT_MARGIN = 56;
+/** room on the left for the control panel (its width and its gap to the window's edge), so the page
+ * is never under it, px */
+const PANEL_ROOM = 300;
 /** the canvas never grows closer than this to the workspace's edges while dragged, px */
 const DRAG_MARGIN = 40;
 /** the smallest a page goes, either way, design px */
@@ -25,6 +28,8 @@ interface WorkspaceProps {
    * changes its size, so the zoom holds still */
   fitTo?: Size;
   onCanvasChange: (size: Size) => void;
+  /** room kept free along the bottom, px (the animation's steps, docked there) */
+  bottomRoom?: number;
   /** what's drawn on the canvas, laid out in design px at the canvas's current size */
   children: (size: Size) => ReactNode;
 }
@@ -34,13 +39,13 @@ interface WorkspaceProps {
  * scaled down when it doesn't. Its edge handles resize it from the centre, so it grows on both sides;
  * the readouts show its size and take a typed one on double-click.
  */
-export function Workspace({ canvas, fitTo, onCanvasChange, children }: WorkspaceProps) {
+export function Workspace({ canvas, fitTo, onCanvasChange, bottomRoom = 0, children }: WorkspaceProps) {
   const [areaRef, area] = useElementSize<HTMLElement>();
   // while a handle is dragged, the size it asks for, at the scale the drag started with
   const [live, setLive] = useState<{ size: Size; scale: number } | null>(null);
 
   const fitSize = fitTo ?? canvas;
-  const fit = Math.min(1, (area.w - FIT_MARGIN * 2) / fitSize.w, (area.h - FIT_MARGIN * 2) / fitSize.h);
+  const fit = Math.min(1, (area.w - PANEL_ROOM - FIT_MARGIN * 2) / fitSize.w, (area.h - bottomRoom - FIT_MARGIN * 2) / fitSize.h);
   const scale = live?.scale ?? Math.max(fit, 0.01);
   const design = live?.size ?? canvas;
 
@@ -48,8 +53,8 @@ export function Workspace({ canvas, fitTo, onCanvasChange, children }: Workspace
     if (down.button !== 0) return;
     down.preventDefault();
     const start = { size: canvas, scale };
-    const maxW = Math.min(CANVAS_MAX, (area.w - DRAG_MARGIN * 2) / scale);
-    const maxH = Math.min(CANVAS_MAX, (area.h - DRAG_MARGIN * 2) / scale);
+    const maxW = Math.min(CANVAS_MAX, (area.w - PANEL_ROOM - DRAG_MARGIN * 2) / scale);
+    const maxH = Math.min(CANVAS_MAX, (area.h - bottomRoom - DRAG_MARGIN * 2) / scale);
     let next = start.size;
     pointerDrag(down, {
       onMove: (d) => {
@@ -71,7 +76,7 @@ export function Workspace({ canvas, fitTo, onCanvasChange, children }: Workspace
   };
 
   return (
-    <main ref={areaRef} className="workspace">
+    <main ref={areaRef} className="workspace" style={{ paddingLeft: PANEL_ROOM, paddingBottom: bottomRoom }}>
       {area.w > 0 && (
         <div className="board" style={{ width: design.w * scale, height: design.h * scale }}>
           <div

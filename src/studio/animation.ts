@@ -25,6 +25,9 @@ export interface AnimState {
   ink?: string;
   /** the F/A monogram's line, 'compact' or 'stretched'; missing in keyframes made before it: compact */
   monogramLine?: string;
+  /** the text unseen, to rise in later in its place: an animation's start, so the line can draw in
+   * first, corner to corner, then ease over to its ends as the text comes in */
+  textHidden?: boolean;
   /** the page's size; missing in keyframes made before it was animated (the page's own size then) */
   canvas?: Size;
 }
@@ -34,6 +37,8 @@ export interface Keyframe {
   /** seconds from the start */
   time: number;
   state: AnimState;
+  /** written by an animation preset and not changed since (another preset replaces it without asking) */
+  preset?: boolean;
 }
 
 /** what the page shows between two keyframes: a state to draw, and where things are on the way */
@@ -189,9 +194,35 @@ function between(A: AnimState, B: AnimState, k: number, fallback: Size, seg: { e
     textSize[s] = ba.on && bb.on ? lerp(ba.size ?? 17, bb.size ?? 17, k) : ((ba.on ? ba : bb).size ?? 17);
   }
 
+  // text kept in its place but unseen (textHidden) comes in or goes out as if it had been added or taken
+  // away: every block seen on only one side rises in (or out) line by line, in place; one seen on
+  // neither is laid out but not shown
+  const seenA = (on: boolean) => on && !A.textHidden;
+  const seenB = (on: boolean) => on && !B.textHidden;
+  const texture: [string, boolean, boolean][] = [
+    ...tids.map((id) => [id, A.texts.some((t) => t.id === id), B.texts.some((t) => t.id === id)] as [string, boolean, boolean]),
+    ...(['tip', 'foot'] as Slot[]).map((s) => [s, A.blocks[s].on, B.blocks[s].on] as [string, boolean, boolean]),
+  ];
+  // when blocks at the line's ends come in, the line eases over to make room for them: their text
+  // waits a beat (about a quarter of the way), so the line has nearly settled before it rises
+  const endsChange = (['tip', 'foot'] as Slot[]).some((s) => seenA(A.blocks[s].on) !== seenB(B.blocks[s].on));
+  const wait = endsChange ? Math.min(0.4, seg.length * 0.3) : 0;
+  for (const [id, inA, inB] of texture) {
+    const a = seenA(inA);
+    const b = seenB(inB);
+    if (a === b) {
+      delete rise[id];
+      if (!a && (inA || inB)) alpha[id] = 0;
+    } else {
+      rise[id] = { ...seg, out: a, delay: wait };
+      alpha[id] = 1;
+    }
+  }
+
   const fa = imageRect(sa, A.frame ?? defaultFrame(sa));
   const fb = imageRect(sb, B.frame ?? defaultFrame(sb));
-  const op = (s: AnimState) => (s.lineShown ? s.lineOpacity / 100 : 0);
+  // the line is on or off (its opacity is no longer a setting)
+  const op = (s: AnimState) => (s.lineShown ? 1 : 0);
   // the line coming in draws out from its bottom-left end at its full opacity, and going out draws
   // back into it; one there throughout eases its opacity
   const oa = op(A);
@@ -205,7 +236,13 @@ function between(A: AnimState, B: AnimState, k: number, fallback: Size, seg: { e
     textSize,
     alpha,
     mask,
-    ends: { a: (['tip', 'foot'] as Slot[]).filter((s) => A.blocks[s].on), b: (['tip', 'foot'] as Slot[]).filter((s) => B.blocks[s].on), k },
+    // the line is laid out to the blocks that are seen: with the text hidden it runs corner to corner,
+    // and eases over to its ends as the text rises in
+    ends: {
+      a: (['tip', 'foot'] as Slot[]).filter((s) => seenA(A.blocks[s].on)),
+      b: (['tip', 'foot'] as Slot[]).filter((s) => seenB(B.blocks[s].on)),
+      k,
+    },
     rise,
     dim,
     frameRect: lerpRect(fa, fb, k),

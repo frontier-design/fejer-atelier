@@ -1,14 +1,15 @@
-/* the animation timeline: a small frosted panel, as the control panel; it opens at the top right, is
-   dragged by its bar, and widened or narrowed by its sides */
+/* the animation's steps: a frosted bar docked along the bottom of the window, beside the control
+   panel (as the control panel's look); the page is fitted above it while it's open */
 .timeline {
   position: fixed;
-  top: 0;
-  left: 0;
   z-index: 12;
+  right: 16px;
+  bottom: 16px;
+  left: 300px;
   box-sizing: border-box;
-  padding: 4px 6px 6px;
+  padding: 8px 10px 10px;
   border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: 12px;
+  border-radius: 14px;
   background: rgba(255, 255, 255, 0.62);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
   backdrop-filter: blur(20px) saturate(1.6);
@@ -19,40 +20,66 @@
   font-family: var(--font-sans);
   font-size: 11px;
   user-select: none;
-  cursor: grab;
 }
 
-.timeline.is-dragging {
-  cursor: grabbing;
-}
-
-/* its sides: thin strips to widen or narrow it by */
-.tl-edge {
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  width: 8px;
-  cursor: ew-resize;
-  touch-action: none;
-}
-
-.tl-edge-left {
-  left: -4px;
-}
-
-.tl-edge-right {
-  right: -4px;
-}
+/* ---------------------------------------------------------------- the bar */
 
 .tl-bar {
   display: flex;
   align-items: center;
-  gap: 1px;
-  margin-bottom: 4px;
+  gap: 4px;
+  margin-bottom: 10px;
 }
 
 .tl-spacer {
-  flex: 1;
+  flex: 1 0 8px;
+}
+
+.tl-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.tl-btn:hover:not(:disabled) {
+  background: rgba(33, 33, 33, 0.08);
+}
+
+.tl-btn:disabled {
+  color: rgba(33, 33, 33, 0.3);
+  cursor: default;
+}
+
+/* play: the one dark button, the thing to press */
+.tl-btn.tl-play {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.tl-btn.tl-play:hover:not(:disabled) {
+  background: #000;
+}
+
+.tl-btn.tl-play:disabled {
+  background: rgba(33, 33, 33, 0.15);
+  color: var(--paper);
+}
+
+/* loop: lit while it's on */
+.tl-btn[aria-pressed='false'] {
+  color: rgba(33, 33, 33, 0.4);
+}
+
+.tl-btn[aria-pressed='true'] {
+  background: rgba(33, 33, 33, 0.08);
 }
 
 .tl-time {
@@ -65,118 +92,156 @@
   color: rgba(33, 33, 33, 0.45);
 }
 
-.tl-bar .scrub {
-  height: 22px;
-  padding-block: 0;
+/* what's happening: a step being edited, or a preview */
+.tl-status {
+  overflow: hidden;
+  min-width: 0;
+  color: rgba(33, 33, 33, 0.5);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.tl-btn {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
+.tl-status.is-editing {
   color: var(--ink);
+}
+
+.tl-text-btn {
+  flex: none;
+  height: 26px;
+  white-space: nowrap;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(33, 33, 33, 0.08);
+  color: var(--ink);
+  font: inherit;
   cursor: pointer;
 }
 
-.tl-btn svg {
-  width: 13px;
-  height: 13px;
+.tl-text-btn:hover:not(:disabled) {
+  background: rgba(33, 33, 33, 0.14);
 }
 
-.tl-btn:hover:not(:disabled) {
-  background: rgba(33, 33, 33, 0.08);
-}
-
-.tl-btn:disabled {
+.tl-text-btn:disabled {
   color: rgba(33, 33, 33, 0.3);
   cursor: default;
 }
 
-.tl-btn[aria-pressed='false'] {
-  color: rgba(33, 33, 33, 0.4);
-}
+/* ---------------------------------------------------------------- the strip */
 
-.tl-btn[aria-pressed='true'] {
-  background: var(--paper);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
-}
-
-/* the track: seconds marked along it, keyframes as diamonds, the playhead a line */
-.tl-track {
+/* the steps along a line, by their time; dragged along, it previews; room at either end for the
+   first and last step's number */
+.tl-strip {
   position: relative;
-  height: 24px;
-  margin: 0 6px;
-  border-radius: 6px;
-  background: rgba(33, 33, 33, 0.06);
-  cursor: pointer;
-  touch-action: none;
-}
-
-.tl-tick {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: rgba(33, 33, 33, 0.08);
-}
-
-.tl-tick span {
-  position: absolute;
-  top: 1px;
-  left: 3px;
-  color: rgba(33, 33, 33, 0.3);
-  font-size: 8px;
-}
-
-/* looping: the stretch after the last keyframe where the page eases back to the first */
-.tl-return {
-  position: absolute;
-  top: 50%;
-  height: 0;
-  border-top: 1px dashed rgba(33, 33, 33, 0.3);
-  pointer-events: none;
-}
-
-.tl-key {
-  position: absolute;
-  top: 50%;
-  width: 9px;
-  height: 9px;
-  margin: 2px 0 0 -4.5px;
-  padding: 0;
-  border: 1px solid var(--ink);
-  border-radius: 2px;
-  background: var(--paper);
-  transform: translateY(-50%) rotate(45deg);
+  height: 30px;
+  margin: 0 14px;
   cursor: ew-resize;
   touch-action: none;
 }
 
-/* picked (Shift-click for several): ringed; the one shown on the page: filled */
-.tl-key.is-picked {
-  box-shadow: 0 0 0 2px rgba(255, 59, 92, 0.35);
+/* the line the steps sit on */
+.tl-strip::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: rgba(33, 33, 33, 0.18);
 }
 
-.tl-key.is-active {
+/* between two steps: the time it takes, a small pill sitting on the line in the middle of the stretch,
+   the line stopping either side of it */
+.tl-span {
+  position: absolute;
+  top: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.tl-span .scrub {
+  position: relative;
+  z-index: 2;
+  padding: 2px 7px;
+  border-radius: 9px;
+  /* solid, so the line doesn't show through: the dock's own tone, a shade darker */
+  background: #ececec;
+  box-shadow: 0 0 0 4px #f6f6f6;
+  pointer-events: auto;
+}
+
+.tl-span .scrub:hover,
+.tl-span .scrub.is-scrubbing {
+  background: #e2e2e2;
+}
+
+/* looping: the way back to step 1, faint and dashed */
+.tl-return::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed rgba(33, 33, 33, 0.35);
+}
+
+.tl-return span {
+  position: relative;
+  z-index: 2;
+  padding: 0 6px;
+  background: #f6f6f6;
+  color: rgba(33, 33, 33, 0.4);
+}
+
+/* a step: a dot on the line, in a larger area to click */
+.tl-step {
+  position: absolute;
+  z-index: 3;
+  top: 5px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.tl-step::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 1px solid rgba(33, 33, 33, 0.35);
+  border-radius: 50%;
+  background: var(--paper);
+  transform: translate(-50%, -50%);
+}
+
+.tl-step:hover::after {
+  border-color: var(--ink);
+}
+
+/* the step being edited */
+.tl-step.is-active::after {
+  border-color: var(--ink);
   background: var(--ink);
 }
 
-.tl-key:focus-visible {
-  outline: 1px solid var(--ink);
-  outline-offset: 2px;
-}
-
+/* where the animation is */
 .tl-playhead {
   position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 1px;
-  margin-left: -0.5px;
+  z-index: 1;
+  top: 2px;
+  bottom: 2px;
+  width: 1.5px;
   background: #ff3b5c;
+  transform: translateX(-50%);
   pointer-events: none;
 }

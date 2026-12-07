@@ -83,6 +83,10 @@ export interface LogoLayout {
   line: { from: Point; to: Point };
 }
 
+/** how near (degrees) the line may come to flat or upright: closer, and it isn't drawn, and the blocks
+ * at its ends line up instead (side by side, or one over the other) */
+export const LINE_FLAT = 10;
+
 /** a rectangle on the page, design px */
 export interface Rect {
   x: number;
@@ -133,12 +137,16 @@ export const marginBox = (stage: Size): Rect => ({
  * The pictures take their space first: the free space's bottom-left and top-right corners move out
  * of them, the blocks hang from those corners (the foot block from the bottom-left, the tip block to
  * the top-right), and the line runs between them, so it always stretches across the space left.
+ * With `tipOver` (the F/A monogram) the tip block sits over the line's end instead of beside it: its
+ * right side flush with the line's end and the line stopping a gap below it, so the block is on the
+ * line's upper-left side, as the foot block is on its lower-right.
  */
 export function layoutLogo(
   stage: Size,
   blocks: Partial<Record<Slot, TextBoxIn>>,
   pictures: Rect[] = [],
   frame: Rect = marginBox(stage),
+  tipOver = false,
 ): LogoLayout {
   const { lineGap } = GRID;
   const boxes: Partial<Record<Slot, Box>> = {};
@@ -155,15 +163,46 @@ export function layoutLogo(
 
   // the tip: the line gap left of the top block, level with its top; with nothing there, the
   // top-right corner of the space
+  // (over the line, a gap below the block, at its right side)
   const tip = boxes.tip
-    ? { x: Math.max(boxes.tip.x - lineGap, bottomLeft.x), y: boxes.tip.y }
+    ? tipOver
+      ? { x: Math.max(boxes.tip.x + boxes.tip.w, bottomLeft.x), y: boxes.tip.y + (top?.h ?? 0) + lineGap }
+      : { x: Math.max(boxes.tip.x - lineGap, bottomLeft.x), y: boxes.tip.y }
     : { x: topRight.x, y: topRight.y };
   // the foot: the line gap over the bottom block, at its left; or the bottom-left corner of the space
   const footPt = boxes.foot ? { x: boxes.foot.x, y: boxes.foot.y - lineGap } : bottomLeft;
   // in a space too short for both, the line closes up flat rather than turning over
   const line = { from: { x: footPt.x, y: Math.max(footPt.y, tip.y) }, to: tip };
 
+  // a line that would be within LINE_FLAT of flat or upright isn't drawn (see LogoArt); the blocks at
+  // its ends line up instead: too flat (a wide page), side by side, their bottoms level with the foot
+  // block's; too upright (a tall one), one over the other, the top block's left side over the foot's
+  const lean = (Math.atan2(Math.abs(line.to.y - line.from.y), Math.abs(line.to.x - line.from.x)) * 180) / Math.PI;
+  if (boxes.tip && boxes.foot && top && foot) {
+    if (lean < LINE_FLAT) boxes.tip = { ...boxes.tip, y: inY(boxes.foot.y + foot.h - top.h, top.h) };
+    else if (lean > 90 - LINE_FLAT) boxes.tip = { ...boxes.tip, x: inX(boxes.foot.x, top.w) };
+  }
+
   return { boxes, line };
+}
+
+/**
+ * F/A compact: F | A on one line in the middle of the line's frame, the line a short slash between
+ * them, as tall as the letters and half as wide (each letter a small gap clear of it). Stretched, F/A
+ * is laid out by layoutLogo (tipOver); in between, the two are eased from one to the other.
+ */
+export function compactMonogram(frame: Rect, f: TextBoxIn, a: TextBoxIn): LogoLayout {
+  const gap = 5;
+  const lineHeight = Math.max(f.h, a.h);
+  const run = lineHeight * 0.5;
+  const left = frame.x + (frame.w - (f.w + gap + run + gap + a.w)) / 2;
+  const top = frame.y + (frame.h - lineHeight) / 2;
+  const from = { x: left + f.w + gap, y: top + lineHeight };
+  const to = { x: from.x + run, y: top };
+  return {
+    boxes: { tip: { x: left, y: top, w: f.w }, foot: { x: to.x + gap, y: from.y - a.h, w: a.w } },
+    line: { from, to },
+  };
 }
 
 // ---------------------------------------------------------------------------- image blocks

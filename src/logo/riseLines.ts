@@ -19,6 +19,8 @@ export interface Rise {
   /** going out: from the start of the stretch (as the line moves away), each line sinking back into
    * its mask, top line first */
   out: boolean;
+  /** coming in: seconds to wait first (while the line eases over to make room for it) */
+  delay?: number;
 }
 
 /**
@@ -27,10 +29,11 @@ export interface Rise {
  * up, so the last line is always in place by its end.
  */
 export function lineAt(i: number, n: number, rise: Rise) {
-  const len = Math.max(rise.length, 0.001);
+  const wait = rise.out ? 0 : (rise.delay ?? 0);
+  const len = Math.max(rise.length - wait, 0.001);
   const stagger = n > 1 ? Math.min(STAGGER, (len * 0.4) / (n - 1)) : 0;
   const d = Math.min(RISE, len - stagger * (n - 1));
-  const s = rise.elapsed - i * stagger;
+  const s = rise.elapsed - wait - i * stagger;
   const clamp = (v: number) => Math.min(Math.max(v, 0), 1);
   const y = ease(clamp(s / d));
   const o = ease(clamp(s / ((d * FADE) / RISE)));

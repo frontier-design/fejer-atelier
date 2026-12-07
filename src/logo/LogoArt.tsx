@@ -8,6 +8,8 @@ import { choosePicture, ImageBlocks, ImageHandles, moved } from './ImageBlocks';
 import { firstPicture, putPicture } from './imageStore';
 import { BackgroundIcon, ImageIcon, TextIcon } from '../panel/icons';
 import {
+  LINE_FLAT,
+  compactMonogram,
   defaultFrame,
   grid,
   imageRect,
@@ -80,6 +82,12 @@ export const LOGO_TEXT = 'Fejér\nAtelier';
 
 interface LogoArtProps {
   size: Size;
+  /** the block at the line's top end sits over the end, not beside it (the F/A monogram's F) */
+  tipOver?: boolean;
+  /** F/A only: how far from compact (0, F | A in the middle) to stretched (1, across the frame) */
+  monogramStretch?: number;
+  /** the text unseen but in its place (a keyframe at an animation's start, picked on the timeline) */
+  textHidden?: boolean;
   blocks: Record<Slot, TextSlot>;
   onBlockChange: (slot: Slot, change: Partial<TextSlot>) => void;
   /** text placed freely on the page, from the right-click menu */
@@ -104,7 +112,7 @@ const isTyping = (t: EventTarget | null) =>
  * line's layout keeps to its frame and to the space they leave. Click anything to select it; Shift
  * adds text blocks to a selection; right-click the page to add a picture or text.
  */
-export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, images, onImagesChange, frame, onFrameChange, pose = null }: LogoArtProps) {
+export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, images, onImagesChange, frame, onFrameChange, pose = null, tipOver = false, monogramStretch, textHidden = false }: LogoArtProps) {
   // every text block's measured size, by key ('tip', 'foot', or a free block's id)
   const [sizes, setSizes] = useState<Record<string, Size>>({});
   const setters = useRef(new Map<string, (sz: Size) => void>());
@@ -146,14 +154,18 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
     const q = pose?.textPos[t.id];
     return q ? { ...p, x: q.x, y: q.y } : p;
   };
-  const freeRects: Rect[] = texts.map((t) => {
+  // free text the line keeps clear of: what's seen (hidden text, at an animation's start, isn't there yet)
+  const seenTexts = texts.filter((t) => (pose ? pose.alpha[t.id] !== 0 : !textHidden));
+  const freeRects: Rect[] = seenTexts.map((t) => {
     const p = placeOf(t);
     return { x: p.x, y: p.y, w: sizes[t.id]?.w ?? 0, h: sizes[t.id]?.h ?? 0 };
   });
   const lineFrame = frame ?? defaultFrame(size);
   const frameRect = pose?.frameRect ?? imageRect(size, lineFrame);
   const ins: Partial<Record<Slot, TextBoxIn>> = {};
-  for (const s of shownSlots) ins[s] = { w: sizes[s]?.w ?? 0, h: sizes[s]?.h ?? 0 };
+  // (the blocks at the line's ends, as laid out: hidden ones, on a keyframe picked on the timeline,
+  // leave the line its whole frame)
+  if (pose || !textHidden) for (const s of shownSlots) ins[s] = { w: sizes[s]?.w ?? 0, h: sizes[s]?.h ?? 0 };
   // a background is behind everything: the line and the type go over it
   const blocksOn = images.filter((i) => !i.background);
   // in an animation, the line laid out as each keyframe has its ends, and eased from one to the other,
@@ -161,17 +173,13 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
   function easedLayout() {
     const { a, b, k } = pose!.ends;
     const only = (ss: Slot[]) => Object.fromEntries(ss.filter((s) => ins[s]).map((s) => [s, ins[s]])) as Partial<Record<Slot, TextBoxIn>>;
-    const la = layoutLogo(size, only(a), taken, frameRect);
-    const lb = layoutLogo(size, only(b), taken, frameRect);
+    const la = layoutLogo(size, only(a), taken, frameRect, tipOver);
+    const lb = layoutLogo(size, only(b), taken, frameRect, tipOver);
     const mix = (p: { x: number; y: number }, q: { x: number; y: number }) => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
     const line = { from: mix(la.line.from, lb.line.from), to: mix(la.line.to, lb.line.to) };
-    // the line drawing in (or back out) from its foot: its top end is where it has got to
-    const d = pose!.lineDrawn;
-    // (only a block coming in or going out with the line: one there throughout stays where it is)
-    const top = d < 1 && pose!.rise.tip ? { x: line.from.x + (line.to.x - line.from.x) * d, y: line.from.y + (line.to.y - line.from.y) * d } : line.to;
-    // each block keeps to its end of the line as the line moves (the tip's at its top, the foot's at its
-    // foot), so the line never runs into it; the tip's block rides the top as the line draws, the two
-    // moving as one
+    // a block at both ends keeps to its end of the line as the line moves (the tip's at its top, the
+    // foot's at its foot), so the line never runs into it; one coming in or going out stays where it is
+    // to be, rising in (or out) in place, as web-1's text does
     const boxes: Partial<Record<Slot, Box>> = {};
     for (const s of shownSlots) {
       const end = (l: LogoLayout) => (s === 'tip' ? l.line.to : l.line.from);
@@ -181,17 +189,37 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
       };
       const ba = la.boxes[s];
       const bb = lb.boxes[s];
-      if (!ba && !bb) continue;
-      const o = ba && bb ? mix(off(la), off(lb)) : off(ba ? la : lb);
-      const e = s === 'tip' ? top : line.from;
-      boxes[s] = { x: e.x + o.x, y: e.y + o.y, w: (bb ?? ba)!.w };
+      if (!ba || !bb) {
+        const only = ba ?? bb;
+        if (only) boxes[s] = only;
+        continue;
+      }
+      const o = mix(off(la), off(lb));
+      const e = s === 'tip' ? line.to : line.from;
+      boxes[s] = { x: e.x + o.x, y: e.y + o.y, w: bb.w };
     }
     return { boxes, line };
   }
   const taken = [...blocksOn.map(rectOf), ...freeRects];
-  const at = pose ? easedLayout() : layoutLogo(size, ins, taken, frameRect);
-  // and the line breaks around anything it would still cross
-  const segments = lineSegments(at.line, taken, pose?.lineDrawn ?? 1);
+  let at = pose ? easedLayout() : layoutLogo(size, ins, taken, frameRect, tipOver);
+  // F/A compact (or on its way between compact and stretched): eased toward F | A in the middle
+  if (monogramStretch !== undefined && monogramStretch < 1 && ins.tip && ins.foot && at.boxes.tip && at.boxes.foot) {
+    const c = compactMonogram(frameRect, ins.tip, ins.foot);
+    const k = monogramStretch;
+    const mixP = (p: { x: number; y: number }, q: { x: number; y: number }) => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
+    at = {
+      boxes: {
+        tip: { ...mixP(c.boxes.tip!, at.boxes.tip), w: at.boxes.tip.w },
+        foot: { ...mixP(c.boxes.foot!, at.boxes.foot), w: at.boxes.foot.w },
+      },
+      line: { from: mixP(c.line.from, at.line.from), to: mixP(c.line.to, at.line.to) },
+    };
+  }
+  // and the line breaks around anything it would still cross. The line is always a diagonal: laid out
+  // within LINE_FLAT of flat or of upright (a page too wide or too tall for its ends), it's left out
+  const lean = (Math.atan2(Math.abs(at.line.to.y - at.line.from.y), Math.abs(at.line.to.x - at.line.from.x)) * 180) / Math.PI;
+  const diagonal = lean >= LINE_FLAT && lean <= 90 - LINE_FLAT;
+  const segments = diagonal ? lineSegments(at.line, taken, pose?.lineDrawn ?? 1) : [];
 
   // ---- smart guides: everything on the page but what's moving, to line it up with
   const targets = (skip: string) => [
@@ -371,7 +399,7 @@ export function LogoArt({ size, blocks, onBlockChange, texts, onTextsChange, ima
         text={t.text}
         textStyle={t.style ?? 'statement'}
         textSize={pose?.textSize[k] ?? t.size ?? TYPE_SIZE}
-        opacity={pose ? (pose.alpha[k] ?? 1) : 1}
+        opacity={pose ? (pose.alpha[k] ?? 1) : textHidden ? 0 : 1}
         rise={pose?.rise[k] ?? null}
         hyphens={!!t.hyphens}
         onText={(text) => {
