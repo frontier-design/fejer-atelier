@@ -67,7 +67,13 @@
   padding: 0 4px 2px;
 }
 
-.cp-rows > .cp-segs {
+/* the page's settings, grouped (to know a touch on them) but laid out as the rest */
+.cp-page {
+  display: contents;
+}
+
+.cp-rows > .cp-segs,
+.cp-page > .cp-segs {
   justify-self: start;
 }
 

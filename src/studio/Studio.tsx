@@ -594,13 +594,16 @@ export function Studio() {
     const k = nearestKey(t);
     if (k && Math.abs(k.time - t) < 0.08) showKey(k);
   };
-  // a click on the page while it previews the animation makes it editable again: a preset's, its
-  // finished page (edits to it remake the animation); one made step by step, the step nearest the
-  // playhead (nothing is added: a step is added only with + Step)
+  // a click on the page while it previews the animation (or on its edges, or the page's settings in the
+  // panel) stops it and makes the page editable again, so a resize or a layout lands on what's shown:
+  // a preset's, its finished page (edits to it remake the animation); one made step by step, the step
+  // nearest the playhead (nothing is added: a step is added only with + Step)
   useEffect(() => {
     if (!(timelineOn && !activeKey && keys.length > 0)) return;
     const onDown = (e: PointerEvent) => {
-      if (!(e.target as Element).closest('.workspace .board.is-active .art')) return;
+      const t = e.target as Element;
+      const onBoard = t.closest('.workspace .board.is-active') && !t.closest('.board-name');
+      if (!onBoard && !t.closest('.control-panel .cp-page')) return;
       setPlaying(false);
       const ordered = sortKeys(keys);
       const k = motion ? ordered[ordered.length - 1] : nearestKey(timeRef.current);
@@ -1285,6 +1288,8 @@ export function Studio() {
         {/* a board's own settings: only while one is selected */}
         {editing && (
           <>
+        {/* the page's own settings: touched while the animation shows, they open the page to edit */}
+        <div className="cp-page">
         <PanelSection title="Layout" />
         <div className="cp-presets">
           {LAYOUTS.map(([kind, name, title]) => (
@@ -1337,6 +1342,7 @@ export function Studio() {
           icon={<EyeIcon off={!lineShown} />}
           title={lineShown ? 'Hide the line' : 'Show the line'}
         />
+        </div>
 
         <PanelSection title="Animation" />
         <div className="cp-actions cp-motions" style={{ gridTemplateColumns: `repeat(${MOTIONS.length}, 1fr)` }}>
