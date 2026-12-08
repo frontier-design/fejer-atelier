@@ -88,6 +88,8 @@ interface WorkspaceProps {
   reveal?: number;
   /** Space as the hand that moves the view (not while it plays and pauses the animation) */
   spaceHand?: boolean;
+  /** tools for the whole canvas (the file's Save and Open), in the top-right corner beside the zoom */
+  tools?: ReactNode;
 }
 
 /**
@@ -98,7 +100,7 @@ interface WorkspaceProps {
  * corner: drag it to move the board, click it to select the board, double-click it to rename it. Click
  * a board to edit it; the edited one has its edge handles and size readouts.
  */
-export function Workspace({ canvas, onCanvasChange, bottomRoom = 0, children, boards, activeId, onSelectBoard, onRenameBoard, onMoveBoard, picked, onUnpick, editing, onDuplicateBoard, onCanvasMenu, reveal = 0, spaceHand = true }: WorkspaceProps) {
+export function Workspace({ canvas, onCanvasChange, bottomRoom = 0, children, boards, activeId, onSelectBoard, onRenameBoard, onMoveBoard, picked, onUnpick, editing, onDuplicateBoard, onCanvasMenu, reveal = 0, spaceHand = true, tools }: WorkspaceProps) {
   const [areaRef, area] = useElementSize<HTMLElement>();
   const [saved, setSaved] = usePersistentState<Camera | null>('fejer-brand.camera', null, isCamera);
   // while a handle is dragged, the size and place it asks for
@@ -415,8 +417,10 @@ export function Workspace({ canvas, onCanvasChange, bottomRoom = 0, children, bo
           }
         />
       ))}
-      {/* the zoom, in the top-right corner */}
-      <div className="zoom-bar" onPointerDown={(e) => e.stopPropagation()}>
+      {/* the canvas's tools and the zoom, in the top-right corner */}
+      <div className="canvas-bars" onPointerDown={(e) => e.stopPropagation()}>
+      {tools}
+      <div className="zoom-bar">
         <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out" title="Zoom out (⌘−)">
           −
         </button>
@@ -429,6 +433,7 @@ export function Workspace({ canvas, onCanvasChange, bottomRoom = 0, children, bo
         <button type="button" className="zoom-fit" onClick={() => boards.length && setCam(fitting(allRect()))} title="See every board (⇧1); ⇧2 for this one">
           Fit
         </button>
+      </div>
       </div>
     </main>
   );

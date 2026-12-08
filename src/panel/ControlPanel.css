@@ -36,6 +36,11 @@
   margin-bottom: 2px;
 }
 
+/* nothing in the head but the grip: just room for it */
+.cp-head:not(:has(.cp-head-tools)) {
+  min-height: 12px;
+}
+
 .cp-head-tools {
   position: relative;
 }
@@ -306,7 +311,7 @@
 .cp-presets {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
 }
 

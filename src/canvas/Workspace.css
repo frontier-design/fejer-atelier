@@ -204,11 +204,17 @@ body.copying-board * {
 }
 
 /* the zoom, in the top-right corner: as the panel, frosted */
-.zoom-bar {
+/* the canvas's own bars, side by side in the top-right corner: the file's (Save, Open) and the zoom */
+.canvas-bars {
   position: fixed;
   z-index: 11;
   top: 16px;
   right: 16px;
+  display: flex;
+  gap: 8px;
+}
+
+.zoom-bar {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -240,6 +246,45 @@ body.copying-board * {
 
 .zoom-bar button:hover {
   background: rgba(33, 33, 33, 0.08);
+}
+
+.zoom-bar button:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* undo and redo: icons only */
+.zoom-bar.history-bar button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.zoom-bar.history-bar svg {
+  width: 13px;
+  height: 13px;
+}
+
+.zoom-bar button:disabled {
+  color: rgba(33, 33, 33, 0.3);
+  cursor: default;
+}
+
+.zoom-bar button:disabled:hover {
+  background: transparent;
+}
+
+/* the file's bar: words with their icons */
+.zoom-bar.file-bar button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+}
+
+.zoom-bar.file-bar svg {
+  width: 13px;
+  height: 13px;
 }
 
 .zoom-bar .zoom-level {

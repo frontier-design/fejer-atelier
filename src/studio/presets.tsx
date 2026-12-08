@@ -6,7 +6,7 @@
 import type { TextSlot } from '../logo/LogoArt';
 import { GRID, grid, LINE_FRAME, type ImageBlock, type Size, type Slot } from '../logo/layout';
 
-export type LayoutPreset = 'feature' | 'wide' | 'bleed';
+export type LayoutPreset = 'feature' | 'wide' | 'pair' | 'bleed';
 
 export interface PresetResult {
   blocks: Record<Slot, TextSlot>;
@@ -22,6 +22,9 @@ export interface PresetResult {
  *   line's foot.
  * - Wide: the same with the picture right across the top, bleeding off the top and both sides, down
  *   just past the middle; the statement across eight columns of twelve.
+ * - Pair: two pictures along the top, sharing an edge: a smaller one from the left edge across five
+ *   columns of twelve, down two fifths of the page, and against it a taller one from there to the right
+ *   edge, down three fifths; the line, logo and statement under the taller one, as Feature's.
  * - Full bleed: the hero's way round over a picture filling the page, darkened a little, the type and
  *   line white; the statement across the last five columns of twelve, at the top.
  */
@@ -45,16 +48,21 @@ export function layoutPreset(
   // the default statement's line break is the hero's; in these layouts it flows across its columns
   const flowing = (t: string) => (norm(t) === norm(defaults.statement) ? t.replace(/\s*\n\s*/g, ' ') : t);
   // the picture already on the page, if one has been chosen, goes into the layout's
-  const src = current.images.find((i) => i.src)?.src;
-  const picture = (img: Omit<ImageBlock, 'id' | 'src'>): ImageBlock => ({ id: crypto.randomUUID(), ...(src ? { src } : {}), ...img });
+  // (the first into the main one; a second, into a layout's second picture)
+  const srcs = current.images.filter((i) => i.src).map((i) => i.src!);
+  const picture = (img: Omit<ImageBlock, 'id' | 'src'>, nth = 0): ImageBlock => ({ id: crypto.randomUUID(), ...(srcs[nth] ? { src: srcs[nth] } : {}), ...img });
 
-  if (kind === 'feature' || kind === 'wide') {
+  if (kind === 'feature' || kind === 'wide' || kind === 'pair') {
     const wide = kind === 'wide';
+    const pair = kind === 'pair';
     // Feature: the picture from the fifth column of twelve (as many of every twelve on a narrower
     // grid) to the right edge, down half the page. Wide: edge to edge, just past the middle.
     // The line's frame under it, a line gap clear
-    const col = wide ? 1 : Math.max(1, Math.round((g.n * 4) / 12) + 1);
-    const bottom = Math.round(size.h * (wide ? 0.527 : 0.5));
+    // (Pair's taller picture from the sixth, the smaller one across the five before it)
+    const col = wide ? 1 : Math.max(pair ? 2 : 1, Math.round((g.n * (pair ? 5 : 4)) / 12) + 1);
+    const bottom = Math.round(size.h * (wide ? 0.527 : pair ? 0.6 : 0.5));
+    // Pair's smaller picture, top left, flush against the main one (across the gutter between them)
+    const second = pair ? [picture({ col: 1, span: col - 1, bleedL: true, bleedR: false, flushR: true, top: 0, bottom: Math.round(size.h * 0.4) }, 1)] : [];
     return {
       // the other way round: the logo at the tip, under the picture's corner; the statement under the
       // foot, across seven (or eight) columns of twelve
@@ -67,7 +75,7 @@ export function layoutPreset(
           cols: Math.max(2, Math.round((g.n * (wide ? 8 : 7)) / 12)),
         },
       },
-      images: [picture({ col, span: g.n - col + 1, bleedL: wide, bleedR: true, top: 0, bottom })],
+      images: [...second, picture({ col, span: g.n - col + 1, bleedL: wide, bleedR: true, top: 0, bottom })],
       frame: { id: LINE_FRAME, col: 1, span: g.n, bleedL: false, bleedR: false, top: bottom + GRID.lineGap, bottom: size.h - GRID.margin },
       ink: 'black',
     };

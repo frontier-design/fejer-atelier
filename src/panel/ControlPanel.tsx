@@ -105,9 +105,9 @@ export function SegmentedRow<T extends string>({ label, options, value, onChange
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** undo and redo, as icon buttons with their shortcuts in their tooltips */
-export function HistoryButtons({ onUndo, onRedo, canUndo, canRedo }: { onUndo: () => void; onRedo: () => void; canUndo: boolean; canRedo: boolean }) {
+export function HistoryButtons({ onUndo, onRedo, canUndo, canRedo, className = 'cp-history' }: { onUndo: () => void; onRedo: () => void; canUndo: boolean; canRedo: boolean; className?: string }) {
   return (
-    <div className="cp-history">
+    <div className={className}>
         <button
           type="button"
           onClick={onUndo}

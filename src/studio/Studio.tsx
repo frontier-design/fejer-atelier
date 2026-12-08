@@ -620,7 +620,8 @@ export function Studio() {
     if (on) {
       setActiveKey(null);
       const ks = sortKeys(keys);
-      if (ks.length && time >= cycleEnd(ks, loop)) setTime(ks[0].time);
+      // from the start when it's at (or past) the end
+      if (ks.length && time >= endOf(ks)) setTime(ks[0].time);
     }
     setPlaying(on);
   };
@@ -813,11 +814,16 @@ export function Studio() {
       const first = sortKeys(keys)[0].time;
       const start = performance.now() - (timeRef.current - first) * 1000;
       setRunning((r) => ({ ...r, [activeId]: start }));
+      // its clock read now, not where it last stopped, so its first frame on its own is where it was
+      setClock(performance.now());
     }
     setPlaying(false);
     setActiveKey(null);
     setTextHidden(false);
-    setTime(0);
+    // opened on its animation's end, its finished page, as it was just showing (not its first step,
+    // which may hold the text and line unseen)
+    const ks = sortKeys(b.keys);
+    setTime(ks.length ? ks[ks.length - 1].time : 0);
     apply(b.doc);
     setKeys(b.keys);
     setLoop(b.loop);
@@ -1108,6 +1114,7 @@ export function Studio() {
   const LAYOUTS: [LayoutPreset, string, string][] = [
     ['feature', 'Feature', 'A picture across the top right; under it the line, up to the logo, the statement at its foot'],
     ['wide', 'Wide', 'A picture right across the top; under it the line, up to the logo, the statement at its foot'],
+    ['pair', 'Pair', 'Two pictures along the top, side by side: a smaller one top left, a taller one top right; under them the line, up to the logo, the statement at its foot'],
     ['bleed', 'Full bleed', 'The line corner to corner over a picture filling the page, the type and line white'],
   ];
   const applyPreset = (kind: LayoutPreset) => {
@@ -1183,6 +1190,23 @@ export function Studio() {
         spaceHand={!(timelineOn && editing)}
         editing={editing}
         onDuplicateBoard={cloneBoard}
+        // the file, every board in it: saved and opened from the canvas, not a board's panel
+        tools={
+          <>
+          {/* undo and redo: for whatever was done last, wherever (⌘Z and ⇧⌘Z anywhere too) */}
+          <HistoryButtons className="zoom-bar history-bar" onUndo={undo} onRedo={redo} canUndo={history.canUndo} canRedo={history.canRedo} />
+          <div className="zoom-bar file-bar">
+            <button type="button" onClick={save} title={isMac ? 'Save every board as a file (⌘S)' : 'Save every board as a file (Ctrl+S)'}>
+              <SaveIcon />
+              Save
+            </button>
+            <button type="button" onClick={() => chooseDesign(open)} title={isMac ? 'Open a design file (⌘O)' : 'Open a design file (Ctrl+O)'}>
+              <OpenIcon />
+              Open
+            </button>
+          </div>
+          </>
+        }
       >
         {(size) => {
           const state = pose?.state ?? animState;
@@ -1270,24 +1294,9 @@ export function Studio() {
           }}
         />
       )}
-      <ControlPanel
-        header={<HistoryButtons onUndo={undo} onRedo={redo} canUndo={history.canUndo} canRedo={history.canRedo} />}
-      >
-        <PanelSection title="Design" />
-        <div className="cp-actions">
-          <button type="button" onClick={save} title={isMac ? 'Save the design as a file (⌘S)' : 'Save the design as a file (Ctrl+S)'}>
-            <SaveIcon />
-            Save
-          </button>
-          <button type="button" onClick={() => chooseDesign(open)} title={isMac ? 'Open a design file (⌘O)' : 'Open a design file (Ctrl+O)'}>
-            <OpenIcon />
-            Open
-          </button>
-        </div>
-
-        {/* a board's own settings: only while one is selected */}
-        {editing && (
-          <>
+      {/* a board's own settings: only while one is selected */}
+      {editing && (
+      <ControlPanel>
         {/* the page's own settings: touched while the animation shows, they open the page to edit */}
         <div className="cp-page">
         <PanelSection title="Layout" />
@@ -1384,9 +1393,8 @@ export function Studio() {
             {logoPackProgress ?? 'Logo pack (.zip)'}
           </button>
         </div>
-          </>
-        )}
       </ControlPanel>
+      )}
     </>
   );
 }
